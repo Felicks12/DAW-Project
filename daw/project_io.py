@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import filedialog
 
 from .config import *
+from .effects import effect_from_dict
 from .tracks import Track, DrumTrack
 
 
@@ -48,6 +49,7 @@ class ProjectIOMixin:
                 "instrument": track.instrument,
                 "sound": track.sound,
                 "waveform": track.engine.waveform_name,
+                "effects": [fx.to_dict() for fx in track.effects],
             }
 
             if getattr(track, "is_drum_track", False):
@@ -125,6 +127,10 @@ class ProjectIOMixin:
                     track.eq.mid_gain = float(eq_data.get("mid", 1.0))
                     track.eq.treble_gain = float(eq_data.get("treble", 1.0))
 
+                # Effects (unknown effect types in the file are skipped).
+                rebuilt = (effect_from_dict(fx) for fx in td.get("effects", []))
+                track.effects = [fx for fx in rebuilt if fx is not None]
+
                 loaded_tracks.append(track)
 
             if not loaded_tracks:
@@ -147,7 +153,10 @@ class ProjectIOMixin:
             self.play_pos_seconds = 0.0
             for t in self.tracks:
                 t.engine.all_notes_off()
-                t.sounding.clear()
+
+                # Drum tracks have no `sounding` dict.
+                if hasattr(t, "sounding"):
+                    t.sounding.clear()
 
             self.set_status(f"Loaded: {os.path.basename(path)}")
         except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:

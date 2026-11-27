@@ -35,6 +35,19 @@ def start_audio(app):
 
             raw = track.engine.render(frames)
 
+            # Per-track effect chain (see effects.py). list() takes a
+            # snapshot; the UI replaces the list instead of editing it.
+            for fx in list(getattr(track, "effects", ())):
+                if not fx.enabled:
+                    continue
+
+                try:
+                    raw = fx.process(raw)
+                except Exception as exc:
+                    # A broken effect must never stop the audio stream.
+                    fx.enabled = False
+                    print(f"Effect {fx.type_name} disabled: {exc}", file=sys.stderr)
+
             if getattr(track, "is_drum_track", False):
                 mix += raw
             else:

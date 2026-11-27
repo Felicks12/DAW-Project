@@ -31,6 +31,9 @@ class Track:
         self.notes = set()
         self.sounding = {}
 
+        # Ordered effect chain (see effects.py). Replace, don't mutate.
+        self.effects = []
+
         self.is_drum = False
         self.drum_part = None
 
@@ -96,6 +99,9 @@ class DrumTrack:
             master_volume=0.3,
             sample_root=sample_root
         )
+
+        # Ordered effect chain (see effects.py). Replace, don't mutate.
+        self.effects = []
 
         self.muted = False
         self.solo = False
