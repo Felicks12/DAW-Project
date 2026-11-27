@@ -68,12 +68,23 @@ class Gain(Effect):
 @register
 class Distortion(Effect):
     type_name = "Distortion"
-    PARAMS = {"drive": (4.0, 1.0, 20.0), "mix": (1.0, 0.0, 1.0)}
+    PARAMS = {
+        "drive": (4.0, 1.0, 20.0),
+        "mix": (1.0, 0.0, 1.0),
+        "level": (0.3, 0.05, 1.0),     # output level of the distorted signal
+    }
+
+    # Track audio is quiet (peaks around 0.1 - 0.3) and tanh only clips near
+    # +-1, so the input is boosted by this fixed amount first. Tune it if the
+    # effect sounds too mild or too harsh at drive = 1.
+    INPUT_BOOST = 4.0
 
     def process(self, block):
         drive = self.params["drive"]
         mix = self.params["mix"]
-        wet = np.tanh(block * drive) / np.tanh(drive)
+        level = self.params["level"]
+
+        wet = np.tanh(block * (drive * self.INPUT_BOOST)) * level
         return (block * (1.0 - mix) + wet * mix).astype(np.float32)
 
 
