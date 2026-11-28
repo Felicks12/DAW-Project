@@ -4,8 +4,8 @@ Feature code lives in the sibling modules (toolbar, playback, note_editing,
 dropdowns, track_menu, ...). Add new features in their own module/mixin so
 that parallel work doesn't collide in one giant file.
 
-Mixin order matters: mixins that wrap an existing handler (overlays,
-track_reorder, drum_panel, view_all, history) come first and call
+Mixin order matters: mixins that wrap an existing handler (side_panel,
+overlays, track_reorder, drum_panel, view_all, history) come first and call
 super() to fall through to the base handlers further down the list.
 """
 
@@ -29,6 +29,7 @@ from .paths import resource_path
 from .playback import PlaybackMixin
 from .preview import PreviewMixin
 from .project_io import ProjectIOMixin
+from .side_panel import SidePanelMixin
 from .time_signature import TimeSignatureMixin
 from .toolbar import ToolbarMixin
 from .track_menu import TrackMenuMixin
@@ -41,6 +42,7 @@ from .viewport import ViewportMixin
 
 class PianoRollApp(
     # handler wrappers (outermost first)
+    SidePanelMixin,       # must be first: translates mouse coordinates
     TimeSignatureMixin,
     OverlayMixin,
     TrackReorderMixin,
@@ -88,6 +90,15 @@ class PianoRollApp(
         # A non-zero lead fired notes early (and bunched the first steps
         # together on Play) because notes can't be scheduled ahead of time.
         self.audio_lead = 0.0
+
+        # Effects side panel (see side_panel.py). Set before the window is
+        # created because the `screen` property reads fx_panel_open.
+        self.fx_panel_open = False
+        self.fx_panel_w = 300
+        self.fx_selected = -1
+        self.fx_add_open = False
+        self.fx_resizing = False
+        self.fx_drag_param = None
 
         self.windowed_size = (DEFAULT_WINDOW_W, DEFAULT_WINDOW_H)
         self.fullscreen = False
