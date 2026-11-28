@@ -1,11 +1,46 @@
-"""Transport: play / pause / stop, playhead position and the playback clock."""
+"""Transport: play / pause / stop, playhead position and the playback clock.
+
+Two clocks are used while playing:
+
+* the TRIGGER clock decides when notes are started (exactly on the beat);
+* the VISUAL clock (playhead) runs `output_latency()` seconds behind it, so
+  the playhead reaches a note at the moment its sound actually comes out of
+  the speakers. Without this the sound is heard late (audio device latency).
+"""
 
 import time
 
 from .config import *
 
+# Extra seconds added to the stream's reported latency. Raise it if the sound
+# is still heard AFTER the playhead passes a note; lower it (negative is fine)
+# if the sound comes BEFORE the playhead.
+LATENCY_TRIM = 0.0
+
 
 class PlaybackMixin:
+    def output_latency(self):
+        """Seconds between a note being triggered and it being heard."""
+        override = getattr(self, "latency_override", None)
+
+        if override is not None:
+            return max(0.0, float(override))
+
+        try:
+            latency = float(self.stream.latency)
+        except Exception:
+            latency = 0.0
+
+        return max(0.0, min(latency + LATENCY_TRIM, 0.6))
+
+    def _restart_clock(self, start_seconds):
+        """Start the playback clocks at `start_seconds` (no lead, no bunching)."""
+        self.play_origin = start_seconds
+        self.playback_start_time = time.perf_counter() - start_seconds
+        self._loops_seen = 0
+        self.play_pos_seconds = start_seconds
+        self.playhead_visual_time = 0.0
+
     def set_playhead_from_mouse(self, mouse_x):
         step = self.screen_x_to_step(mouse_x)
         step = max(0.0, min(step, self.total_steps))
@@ -16,9 +51,7 @@ class PlaybackMixin:
 
         # If playback is running, move its clock to the new position too.
         if self.playing:
-            self.playback_start_time = (
-                    time.perf_counter() - self.play_pos_seconds
-            )
+            self._restart_clock(self.play_pos_seconds)
 
             # Stop notes that were sounding at the old position.
             for track in self.tracks:
@@ -37,15 +70,12 @@ class PlaybackMixin:
             # Start from the current playhead position.
             start_seconds = self.playhead_step * self.seconds_per_step
 
-            self.playback_start_time = (
-                    time.perf_counter()
-                    + self.playhead_delay
-                    - start_seconds
-            )
-
+            self._restart_clock(start_seconds)
             self.last_playback_step = int(self.playhead_step) - 1
-            self.play_pos_seconds = start_seconds
-            self.playhead_visual_time = 0.0
+
+            if not getattr(self, "_latency_reported", False):
+                self._latency_reported = True
+                print(f"Audio output latency: {self.output_latency() * 1000:.0f} ms")
 
         else:
             for t in self.tracks:
@@ -79,37 +109,17 @@ class PlaybackMixin:
             return
 
         step_len = self.seconds_per_step
+        loop_len = self.total_steps * step_len
 
         now = time.perf_counter()
 
-        playback_time = (
-                now - self.playback_start_time
-        )
+        # Trigger clock (unwrapped); position inside the loop below.
+        elapsed = now - self.playback_start_time
+        loops = int(elapsed // loop_len)
 
-        # Still inside the startup delay.
-        if playback_time < 0:
-            self.play_pos_seconds = 0.0
-            self.playhead_visual_time = 0.0
-            self.playhead_step = 0.0
-            return
-
-        self.play_pos_seconds = playback_time
-
-        audio_time = playback_time + self.audio_lead
-
-        cur_step = int(
-            audio_time / step_len
-        )
-
-        if playback_time >= self.total_steps * step_len:
-            self.playback_start_time = (
-                now
-            )
-
-            self.play_pos_seconds = 0.0
-            self.playhead_visual_time = 0.0
-
-            cur_step = 0
+        if loops > self._loops_seen:
+            # Wrapped around: silence everything and start over at step 0.
+            self._loops_seen = loops
             self.last_playback_step = -1
 
             for t in self.tracks:
@@ -117,6 +127,9 @@ class PlaybackMixin:
 
                 if hasattr(t, "sounding"):
                     t.sounding.clear()
+
+        trigger_time = elapsed - loops * loop_len
+        cur_step = int(trigger_time / step_len)
 
         if cur_step != self.last_playback_step:
 
@@ -187,9 +200,14 @@ class PlaybackMixin:
 
             self.last_playback_step = cur_step
 
-        self.playhead_step = (
-                self.play_pos_seconds / step_len
-        )
+        # Visual clock: lags the trigger clock by the output latency, and
+        # holds still at the start position until that much time has passed.
+        visual = max(self.play_origin, elapsed - self.output_latency())
+        visual = visual % loop_len
+
+        self.play_pos_seconds = visual
+        self.playhead_visual_time = visual
+        self.playhead_step = visual / step_len
 
         playhead_x = self.step_to_screen_x(self.playhead_step)
 
