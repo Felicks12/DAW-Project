@@ -4,9 +4,10 @@ Feature code lives in the sibling modules (toolbar, playback, note_editing,
 dropdowns, track_menu, ...). Add new features in their own module/mixin so
 that parallel work doesn't collide in one giant file.
 
-Mixin order matters: mixins that wrap an existing handler (overlays,
-track_reorder, drum_panel, view_all, history) come first and call
-super() to fall through to the base handlers further down the list.
+Mixin order matters: mixins that wrap an existing handler (settings_menu,
+tap_tempo, playhead_options, overlays, track_reorder, drum_panel, view_all,
+history) come first and call super() to fall through to the base handlers
+further down the list.
 """
 
 import ctypes
@@ -27,8 +28,11 @@ from .note_editing import NoteEditingMixin
 from .overlays import OverlayMixin
 from .paths import resource_path
 from .playback import PlaybackMixin
+from .playhead_options import PlayheadOptionsMixin
 from .preview import PreviewMixin
 from .project_io import ProjectIOMixin
+from .settings_menu import SettingsMixin
+from .tap_tempo import TapTempoMixin
 from .time_signature import TimeSignatureMixin
 from .toolbar import ToolbarMixin
 from .track_menu import TrackMenuMixin
@@ -41,6 +45,9 @@ from .viewport import ViewportMixin
 
 class PianoRollApp(
     # handler wrappers (outermost first)
+    SettingsMixin,        # must be first: the popup swallows all input
+    TapTempoMixin,
+    PlayheadOptionsMixin,
     TimeSignatureMixin,
     OverlayMixin,
     TrackReorderMixin,
@@ -152,7 +159,7 @@ class PianoRollApp(
         self.dragging_playhead = False
         self.playhead_step = 0.0
 
-        # Tap BPM
+        # Tap BPM (see tap_tempo.py)
         self.tap_times = []
 
 

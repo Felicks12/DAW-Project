@@ -1,0 +1,187 @@
+"""Settings popup, opened from a new "Settings" row in the gear menu.
+
+This mixin must be the FIRST base of PianoRollApp: while the popup is open it
+swallows mouse, wheel and key input before any other mixin sees it.
+"""
+
+import pygame
+
+from .config import *
+from .settings import load_settings, save_settings
+from .theme import *
+
+# (settings key, label, description)
+SETTINGS_ROWS = [
+    ("lock_playhead", "Lock Playhead to Grid", "Clicking the ruler snaps the playhead to a 16th note"),
+    ("follow_playhead", "Follow Playhead", "Scroll the piano roll to keep the playhead in view"),
+]
+
+ROW_H = 44
+
+
+class SettingsMixin:
+    show_settings = False
+
+    @property
+    def settings(self):
+        if not hasattr(self, "_settings"):
+            self._settings = load_settings()
+
+        return self._settings
+
+    # ------------------------------------------------------------------
+    # Behave like the other modal popups
+    # ------------------------------------------------------------------
+
+    def modal_open(self):
+        return self.show_settings or super().modal_open()
+
+    # ------------------------------------------------------------------
+    # Gear menu: a 4th row "Settings"
+    # ------------------------------------------------------------------
+
+    def menu_panel_rect(self):
+        rect = super().menu_panel_rect()
+        rect.height += DROPDOWN_ROW_H
+        return rect
+
+    def _menu_settings_rect(self):
+        rect = self.menu_panel_rect()
+        return pygame.Rect(rect.x, rect.y + 4 + 3 * DROPDOWN_ROW_H, rect.width, DROPDOWN_ROW_H)
+
+    def draw_menu_dropdown(self):
+        super().draw_menu_dropdown()
+
+        if not self.show_menu:
+            return
+
+        row = self._menu_settings_rect()
+
+        if self.hover_ok(row, LAYER_MENU):
+            pygame.draw.rect(self.screen, DROPDOWN_HOVER, row)
+
+        text = self.font.render("Settings", True, TEXT_COLOR)
+        self.screen.blit(text, (row.x + 10, row.y + (row.height - text.get_height()) // 2))
+
+    # ------------------------------------------------------------------
+    # Popup geometry
+    # ------------------------------------------------------------------
+
+    def _settings_panel_rect(self):
+        width = 440
+        height = 64 + len(SETTINGS_ROWS) * ROW_H + 16
+        return pygame.Rect((self.viewport_w - width) // 2, (self.viewport_h - height) // 2, width, height)
+
+    def _settings_row_rect_at(self, index):
+        panel = self._settings_panel_rect()
+        return pygame.Rect(panel.x + 12, panel.y + 52 + index * ROW_H, panel.width - 24, ROW_H - 4)
+
+    # ------------------------------------------------------------------
+    # Drawing (hooked onto draw_track_settings, which draw() calls last so
+    # the popup ends up on top of everything)
+    # ------------------------------------------------------------------
+
+    def draw_track_settings(self):
+        super().draw_track_settings()
+        self.draw_settings_popup()
+
+    def draw_settings_popup(self):
+        if not self.show_settings:
+            return
+
+        overlay = pygame.Surface((self.viewport_w, self.viewport_h), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 130))
+        self.screen.blit(overlay, (0, 0))
+
+        panel = self._settings_panel_rect()
+        pygame.draw.rect(self.screen, MODAL_BG, panel, border_radius=8)
+        pygame.draw.rect(self.screen, MODAL_BORDER, panel, 1, border_radius=8)
+
+        title = self.font_title.render("Settings", True, TEXT_COLOR)
+        self.screen.blit(title, (panel.x + 18, panel.y + 14))
+
+        close = pygame.Rect(panel.right - 30, panel.y + 8, 22, 22)
+        pygame.draw.rect(self.screen, BTN_COLOR, close, border_radius=4)
+        x_text = self.font.render("x", True, TEXT_COLOR)
+        self.screen.blit(x_text, (close.x + 7, close.y + 4))
+
+        mouse = pygame.mouse.get_pos()
+
+        for index, (key, label, description) in enumerate(SETTINGS_ROWS):
+            row = self._settings_row_rect_at(index)
+
+            if row.collidepoint(mouse):
+                pygame.draw.rect(self.screen, DROPDOWN_HOVER, row, border_radius=4)
+
+            name = self.font.render(label, True, TEXT_COLOR)
+            self.screen.blit(name, (row.x + 10, row.y + 5))
+
+            note = self.font_small.render(description, True, MUTED_TEXT)
+            self.screen.blit(note, (row.x + 10, row.y + 5 + name.get_height() + 3))
+
+            enabled = self.settings[key]
+            switch = pygame.Rect(row.right - 50, row.centery - 9, 38, 18)
+            pygame.draw.rect(self.screen, METER_OK_COLOR if enabled else BTN_COLOR, switch, border_radius=9)
+            knob_x = switch.right - 9 if enabled else switch.x + 9
+            pygame.draw.circle(self.screen, TEXT_COLOR, (knob_x, switch.centery), 7)
+
+        saved = self.font_small.render("Changes are saved automatically.", True, MUTED_TEXT)
+        self.screen.blit(saved, (panel.x + 18, panel.bottom - 22))
+
+    # ------------------------------------------------------------------
+    # Input
+    # ------------------------------------------------------------------
+
+    def handle_mouse_down(self, pos, button):
+        if self.show_settings:
+            self._settings_mouse_down(pos, button)
+            return
+
+        if self.show_menu and button == 1 and self._menu_settings_rect().collidepoint(pos):
+            self.show_menu = False
+            self.show_settings = True
+            return
+
+        super().handle_mouse_down(pos, button)
+
+    def _settings_mouse_down(self, pos, button):
+        if button != 1:
+            return
+
+        panel = self._settings_panel_rect()
+        close = pygame.Rect(panel.right - 30, panel.y + 8, 22, 22)
+
+        if close.collidepoint(pos) or not panel.collidepoint(pos):
+            self.show_settings = False
+            return
+
+        for index, (key, _, _) in enumerate(SETTINGS_ROWS):
+            if self._settings_row_rect_at(index).collidepoint(pos):
+                self.settings[key] = not self.settings[key]
+                save_settings(self.settings)
+                return
+
+    def handle_keydown(self, event):
+        if self.show_settings:
+            if event.key == pygame.K_ESCAPE:
+                self.show_settings = False
+
+            return
+
+        super().handle_keydown(event)
+
+    def handle_wheel(self, event):
+        if self.show_settings:
+            return
+
+        super().handle_wheel(event)
+
+    def update_cursor(self):
+        if self.show_settings:
+            if self.cursor_state != "arrow":
+                self.cursor_state = "arrow"
+                pygame.mouse.set_cursor(pygame.SYSTEM_CURSOR_ARROW)
+
+            return
+
+        super().update_cursor()
