@@ -36,10 +36,19 @@ from .tracks import Track, DrumTrack
 from .view_all import ViewAllMixin
 from .viewport import ViewportMixin
 
+from .playhead_options import PlayheadOptionsMixin
+from .settings_menu import SettingsMixin
+from .side_panel import SidePanelMixin
+from .tap_tempo import TapTempoMixin
 
 class PianoRollApp(
     # handler wrappers (outermost first)
-
+    SidePanelMixin,  # must be first: translates mouse coordinates
+    SettingsMixin,
+    TapTempoMixin,
+    PlayheadOptionsMixin,
+    TimeSignatureMixin,
+    OverlayMixin,
     TimeSignatureMixin,
     OverlayMixin,
     TrackReorderMixin,
