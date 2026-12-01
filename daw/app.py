@@ -36,7 +36,6 @@ from .tracks import Track, DrumTrack
 from .view_all import ViewAllMixin
 from .viewport import ViewportMixin
 
-from .playhead_options import PlayheadOptionsMixin
 from .settings_menu import SettingsMixin
 from .side_panel import SidePanelMixin
 from .tap_tempo import TapTempoMixin
@@ -47,8 +46,6 @@ class PianoRollApp(
     SettingsMixin,
     TapTempoMixin,
     PlayheadOptionsMixin,
-    TimeSignatureMixin,
-    OverlayMixin,
     TimeSignatureMixin,
     OverlayMixin,
     TrackReorderMixin,
@@ -132,9 +129,9 @@ class PianoRollApp(
 
         self.clock = pygame.time.Clock()
 
-        self.font = pygame.font.SysFont("Arial", 12)
-        self.font_small = pygame.font.SysFont("Arial", 10)
-        self.font_title = pygame.font.SysFont("Arial", 15, bold=True)
+        self.font = pygame.font.SysFont("Consolas", 12, bold=True)
+        self.font_small = pygame.font.SysFont("Consolas", 10, bold=True)
+        self.font_title = pygame.font.SysFont("Consolas", 15, bold=True)
 
         self.current_track_index = 0
         # None = no track isolated. Otherwise this is the index of the
