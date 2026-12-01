@@ -1,13 +1,20 @@
-"""Dropdown panels: Tracks (drag to reorder), Instrument (+ submenu), gear menu."""
+"""Dropdown panels: Tracks (drag to reorder), Instrument (+ submenu), gear menu.
+
+Every panel is a brass-rimmed plate with a rivet in each corner (rivets are
+drawn after the rows so highlights never paint over them).
+"""
 
 import pygame
 
 from .config import *
 from .theme import *
-from .widgets import draw_arrow
+from .widgets import draw_arrow, draw_panel_frame, draw_panel_rivets, draw_pending_tooltip
 
 
 class DropdownsMixin:
+    # ------------------------------------------------------------------
+    # Geometry
+    # ------------------------------------------------------------------
 
     def tracks_panel_rect(self):
         rows = len(self.tracks) + 1
@@ -46,13 +53,17 @@ class DropdownsMixin:
         self.hovered_drum_track = None
         self.track_reorder = None
 
+    # ------------------------------------------------------------------
+    # Drawing (hover highlights go through hover_ok so that rows hidden
+    # underneath another menu never light up)
+    # ------------------------------------------------------------------
+
     def draw_tracks_dropdown(self):
         if not self.show_tracks_dropdown:
             return
 
         rect = self.tracks_panel_rect()
-        pygame.draw.rect(self.screen, DROPDOWN_BG, rect, border_radius=4)
-        pygame.draw.rect(self.screen, DROPDOWN_BORDER, rect, 1, border_radius=4)
+        draw_panel_frame(self.screen, rect, DROPDOWN_BG)
 
         reorder = self.track_reorder if (self.track_reorder and self.track_reorder["active"]) else None
         show_grip = len(self.tracks) > 1
@@ -74,13 +85,13 @@ class DropdownsMixin:
             elif self.hover_ok(row_rect, LAYER_TRACKS):
                 pygame.draw.rect(self.screen, DROPDOWN_HOVER, row_rect)
 
-            label_x = row_rect.x + 8
+            label_x = row_rect.x + 10
 
             if show_grip:
                 for k in range(3):
                     gy = row_rect.centery - 3 + k * 3
-                    pygame.draw.line(self.screen, MUTED_TEXT, (row_rect.x + 7, gy), (row_rect.x + 13, gy), 1)
-                label_x = row_rect.x + 22
+                    pygame.draw.line(self.screen, MUTED_TEXT, (row_rect.x + 10, gy), (row_rect.x + 16, gy), 1)
+                label_x = row_rect.x + 25
 
             label = self.font.render(t.name, True, TEXT_COLOR)
             self.screen.blit(
@@ -110,10 +121,12 @@ class DropdownsMixin:
         self.screen.blit(
             add_label,
             (
-                add_row.x + 8,
+                add_row.x + 10,
                 add_row.y + (add_row.height - add_label.get_height()) // 2
             )
         )
+
+        draw_panel_rivets(self.screen, rect)
 
         hint = self.font_small.render(
             "Drag to reorder - right-click for more",
@@ -131,8 +144,7 @@ class DropdownsMixin:
             return
 
         rect = self.instr_panel_rect()
-        pygame.draw.rect(self.screen, DROPDOWN_BG, rect, border_radius=4)
-        pygame.draw.rect(self.screen, DROPDOWN_BORDER, rect, 1, border_radius=4)
+        draw_panel_frame(self.screen, rect, DROPDOWN_BG)
 
         categories = list(INSTRUMENTS)
 
@@ -146,8 +158,10 @@ class DropdownsMixin:
                 pygame.draw.rect(self.screen, DROPDOWN_HOVER, row_rect)
 
             label = self.font.render(category, True, TEXT_COLOR)
-            self.screen.blit(label, (row_rect.x + 8, row_rect.y + (row_rect.height - label.get_height()) // 2))
-            draw_arrow(self.screen, self.font_small, row_rect.right - 16, row_rect.y + 7, "right")
+            self.screen.blit(label, (row_rect.x + 12, row_rect.y + (row_rect.height - label.get_height()) // 2))
+            draw_arrow(self.screen, self.font_small, row_rect.right - 18, row_rect.y + 7, "right")
+
+        draw_panel_rivets(self.screen, rect)
 
         if self.hovered_instrument_category is not None:
             self.draw_instr_submenu()
@@ -158,8 +172,7 @@ class DropdownsMixin:
             return
 
         rect = self.instr_subpanel_rect()
-        pygame.draw.rect(self.screen, DROPDOWN_BG, rect, border_radius=4)
-        pygame.draw.rect(self.screen, DROPDOWN_BORDER, rect, 1, border_radius=4)
+        draw_panel_frame(self.screen, rect, DROPDOWN_BG)
 
         for i, sound in enumerate(INSTRUMENTS[category]):
             row_rect = pygame.Rect(rect.x, rect.y + 4 + i * DROPDOWN_ROW_H, rect.width, DROPDOWN_ROW_H)
@@ -170,15 +183,20 @@ class DropdownsMixin:
                 pygame.draw.rect(self.screen, DROPDOWN_HOVER, row_rect)
 
             label = self.font.render(sound, True, TEXT_COLOR)
-            self.screen.blit(label, (row_rect.x + 8, row_rect.y + (row_rect.height - label.get_height()) // 2))
+            self.screen.blit(label, (row_rect.x + 12, row_rect.y + (row_rect.height - label.get_height()) // 2))
+
+        draw_panel_rivets(self.screen, rect)
 
     def draw_menu_dropdown(self):
+        # Tooltips are drawn here so they end up above the toolbar and the
+        # dropdowns drawn before this point.
+        draw_pending_tooltip(self.screen, self.font_small)
+
         if not self.show_menu:
             return
 
         rect = self.menu_panel_rect()
-        pygame.draw.rect(self.screen, DROPDOWN_BG, rect, border_radius=4)
-        pygame.draw.rect(self.screen, DROPDOWN_BORDER, rect, 1, border_radius=4)
+        draw_panel_frame(self.screen, rect, DROPDOWN_BG)
 
         labels = ["Save", "Load", "Help"]
 
@@ -187,4 +205,6 @@ class DropdownsMixin:
             if self.hover_ok(row, LAYER_MENU):
                 pygame.draw.rect(self.screen, DROPDOWN_HOVER, row)
             txt = self.font.render(label, True, TEXT_COLOR)
-            self.screen.blit(txt, (row.x + 10, row.y + (row.height - txt.get_height()) // 2))
+            self.screen.blit(txt, (row.x + 12, row.y + (row.height - txt.get_height()) // 2))
+
+        draw_panel_rivets(self.screen, rect)
