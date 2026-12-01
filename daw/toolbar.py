@@ -1,4 +1,10 @@
-"""Top toolbar: transport buttons, BPM box, master volume, gear button."""
+"""Top toolbar: transport buttons, BPM box, metronome icon, master volume, gear.
+
+The layout is responsive: toolbar_min_width() tells the side panel how narrow
+the piano roll may get before the buttons would collide, and the master
+volume slider hides itself when there is no room for it (the effects panel
+shows a copy at its bottom in that case).
+"""
 
 import numpy as np
 import pygame
@@ -9,6 +15,33 @@ from .widgets import Button
 
 
 class ToolbarMixin:
+    # ------------------------------------------------------------------
+    # Responsive layout
+    # ------------------------------------------------------------------
+
+    def _toolbar_right_edge(self):
+        """Right edge of the left-aligned button cluster."""
+        edge = 0
+
+        for name in ("btn_instr", "btn_metro", "btn_view_all", "btn_effects"):
+            button = getattr(self, name, None)
+
+            if button is not None:
+                edge = max(edge, button.rect.right)
+
+        return edge or 600
+
+    def toolbar_min_width(self):
+        """Narrowest content width where buttons and the gear don't overlap."""
+        return self._toolbar_right_edge() + 16 + 56
+
+    def _master_visible(self):
+        return self.viewport_w >= self._toolbar_right_edge() + 195
+
+    # ------------------------------------------------------------------
+    # Master volume
+    # ------------------------------------------------------------------
+
     def master_volume_rect(self):
         return pygame.Rect(
             self.viewport_w - 175,
@@ -18,6 +51,9 @@ class ToolbarMixin:
         )
 
     def master_volume_slider_rect(self):
+        if not self._master_visible():
+            return pygame.Rect(0, 0, 0, 0)
+
         rect = self.master_volume_rect()
 
         return pygame.Rect(
@@ -29,6 +65,9 @@ class ToolbarMixin:
 
     def update_master_volume_from_mouse(self, pos):
         slider = self.master_volume_slider_rect()
+
+        if slider.width <= 1:
+            return
 
         x = max(
             slider.left,
@@ -45,31 +84,18 @@ class ToolbarMixin:
         )
 
     def draw_master_volume(self):
+        if not self._master_visible():
+            return
+
         rect = self.master_volume_rect()
 
-        # Label
-        label = self.font_small.render(
-            "Master",
-            True,
-            MUTED_TEXT
-        )
-
-        self.screen.blit(
-            label,
-            (
-                rect.x,
-                rect.y + 3
-            )
-        )
+        label = self.font_small.render("Master", True, MUTED_TEXT)
+        self.screen.blit(label, (rect.x, rect.y + 3))
 
         slider = self.master_volume_slider_rect()
 
-        pygame.draw.rect(
-            self.screen,
-            (55, 55, 60),
-            slider,
-            border_radius=4
-        )
+        pygame.draw.rect(self.screen, SLIDER_TRACK_COLOR, slider, border_radius=4)
+        pygame.draw.rect(self.screen, BRASS_DARK, slider, 1, border_radius=4)
 
         fill = pygame.Rect(
             slider.x,
@@ -77,39 +103,18 @@ class ToolbarMixin:
             int(slider.width * self.master_volume),
             slider.height
         )
+        pygame.draw.rect(self.screen, BRASS, fill, border_radius=4)
 
-        pygame.draw.rect(
-            self.screen,
-            (90, 160, 220),
-            fill,
-            border_radius=4
-        )
+        handle_x = int(slider.x + slider.width * self.master_volume)
+        pygame.draw.circle(self.screen, BRASS_LIGHT, (handle_x, slider.centery), 6)
+        pygame.draw.circle(self.screen, BRASS_DARK, (handle_x, slider.centery), 6, 1)
 
-        handle_x = int(
-            slider.x +
-            slider.width * self.master_volume
-        )
+        percent = self.font_small.render(f"{int(self.master_volume * 100)}%", True, MUTED_TEXT)
+        self.screen.blit(percent, (rect.right - percent.get_width(), rect.bottom + 3))
 
-        pygame.draw.circle(
-            self.screen,
-            TEXT_COLOR,
-            (handle_x, slider.centery),
-            6
-        )
-
-        percent = self.font_small.render(
-            f"{int(self.master_volume * 100)}%",
-            True,
-            MUTED_TEXT
-        )
-
-        self.screen.blit(
-            percent,
-            (
-                rect.right - percent.get_width(),
-                rect.bottom + 3
-            )
-        )
+    # ------------------------------------------------------------------
+    # Buttons
+    # ------------------------------------------------------------------
 
     def build_toolbar(self):
         x = 8
@@ -120,6 +125,7 @@ class ToolbarMixin:
         self.btn_bpm_down = Button((x, y, 24, h), "-"); x += 28
         self.bpm_box = pygame.Rect(x, y, 72, h); x += 76
         self.btn_bpm_up = Button((x, y, 24, h), "+"); x += 30
+        self.btn_metro = Button((x, y, 30, h), ""); x += 36
         self.btn_tracks = Button((x, y, 78, h), "Tracks", dropdown=True); x += 84
         self.btn_instr = Button((x, y, 98, h), "Piano", dropdown=True); x += 104
         self.btn_view_all = Button((x, y, 74, h), "View All"); x += 80
@@ -145,6 +151,7 @@ class ToolbarMixin:
 
     def draw_toolbar(self):
         pygame.draw.rect(self.screen, TOOLBAR_COLOR, (0, 0, self.viewport_w, TOP_BAR_H))
+        pygame.draw.line(self.screen, BRASS_DARK, (0, TOP_BAR_H - 1), (self.viewport_w, TOP_BAR_H - 1), 2)
 
         self.btn_play.draw(self.screen, self.font, active=self.playing)
         self.btn_stop.draw(self.screen, self.font)
@@ -160,10 +167,10 @@ class ToolbarMixin:
 
         box_color = INPUT_BOX_EDITING if self.editing_bpm else INPUT_BOX_COLOR
         pygame.draw.rect(self.screen, box_color, self.bpm_box, border_radius=4)
-        pygame.draw.rect(self.screen, (10, 10, 10), self.bpm_box, 1, border_radius=4)
+        pygame.draw.rect(self.screen, BRASS_DARK, self.bpm_box, 1, border_radius=4)
 
         label = self.bpm_input_str if self.editing_bpm else f"{self.bpm}"
-        num_text = self.font.render(label, True, TEXT_COLOR)
+        num_text = self.font.render(label, True, BRASS_LIGHT)
         suffix = self.font_small.render("BPM", True, MUTED_TEXT)
 
         self.screen.blit(num_text, (self.bpm_box.x + 6, self.bpm_box.y + (self.bpm_box.height - num_text.get_height()) // 2))
@@ -183,10 +190,10 @@ class ToolbarMixin:
             color = FLASH_COLOR
 
         pygame.draw.rect(self.screen, color, rect, border_radius=4)
-        pygame.draw.rect(self.screen, (10, 10, 10), rect, 1, border_radius=4)
+        pygame.draw.rect(self.screen, BRASS_DARK, rect, 1, border_radius=4)
 
         cx, cy = rect.center
-        tooth_color = TEXT_COLOR
+        tooth_color = BRASS_LIGHT
 
         for i in range(8):
             angle = i * (np.pi / 4)

@@ -3,6 +3,9 @@
 Feature code lives in the sibling modules (toolbar, playback, note_editing,
 dropdowns, track_menu, ...). Add new features in their own module/mixin so
 that parallel work doesn't collide in one giant file.
+
+Mixin order matters: mixins that wrap an existing handler come first and call
+super() to fall through to the base handlers further down the list.
 """
 
 import ctypes
@@ -17,6 +20,7 @@ from .drum_panel import DrumPanelMixin
 from .dropdowns import DropdownsMixin
 from .events import EventsMixin
 from .history import HistoryMixin
+from .metronome import MetronomeMixin
 from .mouse_down import MouseDownMixin
 from .mouse_motion import MouseMotionMixin
 from .note_editing import NoteEditingMixin
@@ -26,7 +30,9 @@ from .playback import PlaybackMixin
 from .playhead_options import PlayheadOptionsMixin
 from .preview import PreviewMixin
 from .project_io import ProjectIOMixin
-
+from .settings_menu import SettingsMixin
+from .side_panel import SidePanelMixin
+from .tap_tempo import TapTempoMixin
 from .time_signature import TimeSignatureMixin
 from .toolbar import ToolbarMixin
 from .track_menu import TrackMenuMixin
@@ -36,14 +42,12 @@ from .tracks import Track, DrumTrack
 from .view_all import ViewAllMixin
 from .viewport import ViewportMixin
 
-from .settings_menu import SettingsMixin
-from .side_panel import SidePanelMixin
-from .tap_tempo import TapTempoMixin
 
 class PianoRollApp(
     # handler wrappers (outermost first)
     SidePanelMixin,  # must be first: translates mouse coordinates
     SettingsMixin,
+    MetronomeMixin,
     TapTempoMixin,
     PlayheadOptionsMixin,
     TimeSignatureMixin,
@@ -159,7 +163,7 @@ class PianoRollApp(
         # Master output controls
         self.master_volume = 1.0
 
-        # Metronome
+        # Metronome click on/off (see metronome.py)
         self.metronome_enabled = False
 
         # Playhead dragging

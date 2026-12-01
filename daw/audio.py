@@ -39,7 +39,11 @@ def start_audio(app):
             # snapshot; the UI replaces the list instead of editing it.
             for fx in list(getattr(track, "effects", ())):
                 if not fx.enabled:
+                    fx.meter_in = 0.0
+                    fx.meter_out = 0.0
                     continue
+
+                peak_in = float(np.max(np.abs(raw))) if len(raw) else 0.0
 
                 try:
                     raw = fx.process(raw)
@@ -48,10 +52,25 @@ def start_audio(app):
                     fx.enabled = False
                     print(f"Effect {fx.type_name} disabled: {exc}", file=sys.stderr)
 
+                peak_out = float(np.max(np.abs(raw))) if len(raw) else 0.0
+
+                # Peak meters with a ~0.7 s fall-off, shown in the effects panel.
+                fx.meter_in = max(peak_in, getattr(fx, "meter_in", 0.0) * 0.998)
+                fx.meter_out = max(peak_out, getattr(fx, "meter_out", 0.0) * 0.998)
+
             if getattr(track, "is_drum_track", False):
                 mix += raw
             else:
                 mix += track.eq.process(raw)
+
+        # Metronome click (see metronome.py)
+        clicker = getattr(app, "_clicker", None)
+
+        if clicker is not None:
+            click = clicker.render(frames)
+
+            if click is not None:
+                mix += click
 
         mix *= app.master_volume
 

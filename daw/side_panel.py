@@ -13,11 +13,15 @@ How it works without touching the rest of the UI code:
 * The panel itself is drawn straight onto the window and handles its own
   clicks in window coordinates.
 
+The panel can't be dragged wider than toolbar_min_width() allows, so the
+toolbar buttons never collide. When the master volume slider no longer fits
+in the toolbar, a copy is shown at the bottom of the panel.
+
 This mixin must be the FIRST base of PianoRollApp.
 
-Current scope: per-track effect list (enable, reorder, remove, add) and the
-selected effect's parameter sliders. The effect browser, automation and the
-node editor come later.
+Current scope: per-track effect list (enable, reorder, remove, add) with
+live level meters, and the selected effect's parameter sliders. The effect
+browser, automation and the node editor come later.
 """
 
 import pygame
@@ -26,14 +30,14 @@ from .config import *
 from .drum_panel import _fit_text
 from .effects import EFFECT_TYPES, add_effect, create_effect, move_effect, remove_effect
 from .theme import *
-from .widgets import Button
+from .widgets import Button, draw_bevel
 
 HANDLE_W = 6            # draggable strip between the panel and the piano roll
 MIN_PANEL_W = 200
-MAX_PANEL_FRACTION = 0.6
 HEADER_H = 34
 ROW_H = 30
 PAD = 10
+METER_W = 28
 
 
 def _window_mouse():
@@ -43,9 +47,20 @@ def _window_mouse():
 
 
 class SidePanelMixin:
+    fx_drag_master = False
+
     # ------------------------------------------------------------------
     # Geometry / screen redirect
     # ------------------------------------------------------------------
+
+    def _max_panel_offset(self):
+        floor = HANDLE_W + MIN_PANEL_W
+        window = getattr(self, "_window", None)
+
+        if window is None:
+            return floor
+
+        return max(floor, window.get_width() - self.toolbar_min_width())
 
     def fx_offset(self):
         """Width taken by the panel + resize handle (0 when closed)."""
@@ -53,12 +68,7 @@ class SidePanelMixin:
             return 0
 
         offset = int(self.fx_panel_w) + HANDLE_W
-        window = getattr(self, "_window", None)
-
-        if window is not None:
-            offset = min(offset, window.get_width() - 50)
-
-        return max(0, offset)
+        return max(0, min(offset, self._max_panel_offset()))
 
     @property
     def screen(self):
@@ -100,13 +110,14 @@ class SidePanelMixin:
         self.fx_panel_open = not self.fx_panel_open
         self.fx_resizing = False
         self.fx_drag_param = None
+        self.fx_drag_master = False
         self.fx_add_open = False
 
         if self.fx_panel_open:
             self._set_panel_width(self.fx_panel_w)
 
     def _set_panel_width(self, width):
-        limit = int(self._window.get_width() * MAX_PANEL_FRACTION)
+        limit = self._max_panel_offset() - HANDLE_W
         self.fx_panel_w = max(MIN_PANEL_W, min(int(width), limit))
 
     def _fx_selected_index(self):
@@ -166,6 +177,11 @@ class SidePanelMixin:
                 layout["sliders"].append((name, pygame.Rect(PAD + 2, slider_y + 18, panel_w - 2 * PAD - 4, 8)))
                 slider_y += 44
 
+        # Master volume copy when the toolbar has no room for its slider.
+        if not self._master_visible():
+            bottom = self._window.get_height()
+            layout["master"] = pygame.Rect(PAD + 52, bottom - 22, panel_w - 2 * PAD - 52 - 44, 8)
+
         return layout
 
     # ------------------------------------------------------------------
@@ -196,6 +212,22 @@ class SidePanelMixin:
 
         super().draw()
 
+    def _draw_meter(self, window, rect, level, color):
+        pygame.draw.rect(window, METER_BG, rect)
+        width = int(rect.width * max(0.0, min(1.0, level * 3.0)))
+
+        if width > 0:
+            pygame.draw.rect(window, METER_HOT_COLOR if level * 3.0 > 0.85 else color, (rect.x, rect.y, width, rect.height))
+
+    def _draw_slider(self, window, rect, fraction):
+        pygame.draw.rect(window, SLIDER_TRACK_COLOR, rect, border_radius=4)
+        pygame.draw.rect(window, BRASS_DARK, rect, 1, border_radius=4)
+        fill = pygame.Rect(rect.x, rect.y, int(rect.width * fraction), rect.height)
+        pygame.draw.rect(window, BRASS, fill, border_radius=4)
+        knob = (rect.x + int(rect.width * fraction), rect.centery)
+        pygame.draw.circle(window, BRASS_LIGHT, knob, 7)
+        pygame.draw.circle(window, BRASS_DARK, knob, 7, 1)
+
     def draw_fx_panel(self):
         window = self._window
         offset = self.fx_offset()
@@ -210,21 +242,27 @@ class SidePanelMixin:
         pygame.draw.rect(window, DRUM_PANEL_BG, (0, 0, panel_w, height))
 
         over_handle = self.fx_resizing or (panel_w <= mouse[0] < offset)
-        handle_color = (80, 80, 92) if over_handle else (45, 45, 52)
+        handle_color = BRASS if over_handle else BRASS_DARK
         pygame.draw.rect(window, handle_color, (panel_w, 0, HANDLE_W, height))
+
+        for dy in (-10, 0, 10):
+            pygame.draw.circle(window, darken(handle_color, 0.55), (panel_w + HANDLE_W // 2, height // 2 + dy), 1)
 
         clip = window.get_clip()
         window.set_clip(pygame.Rect(0, 0, panel_w, height))
 
-        # Header
-        title = self.font_title.render("Effects", True, TEXT_COLOR)
+        # Header plate
+        pygame.draw.rect(window, TOOLBAR_COLOR, (0, 0, panel_w, HEADER_H))
+        pygame.draw.line(window, BRASS_DARK, (0, HEADER_H - 1), (panel_w, HEADER_H - 1), 2)
+
+        title = self.font_title.render("Effects", True, BRASS_LIGHT)
         window.blit(title, (PAD, 8))
         track_name = _fit_text(self.font_small, str(track.name), max(20, panel_w - 130))
         name_text = self.font_small.render(track_name, True, MUTED_TEXT)
         window.blit(name_text, (PAD + title.get_width() + 8, 12))
 
         close = layout["close"]
-        pygame.draw.rect(window, BTN_COLOR, close, border_radius=4)
+        draw_bevel(window, close, BTN_COLOR)
         x_text = self.font.render("x", True, TEXT_COLOR)
         window.blit(x_text, (close.centerx - x_text.get_width() // 2, close.centery - x_text.get_height() // 2))
 
@@ -243,33 +281,41 @@ class SidePanelMixin:
             else:
                 background = DRUM_ITEM_BG
 
-            pygame.draw.rect(window, background, rect, border_radius=4)
+            draw_bevel(window, rect, background)
 
             check = row["check"]
-            pygame.draw.rect(window, (10, 10, 10), check, 1, border_radius=3)
+            pygame.draw.rect(window, INPUT_BOX_COLOR, check, border_radius=3)
+            pygame.draw.rect(window, BRASS, check, 1, border_radius=3)
 
             if effect.enabled:
-                pygame.draw.rect(window, METER_OK_COLOR, check.inflate(-6, -6), border_radius=2)
+                pygame.draw.rect(window, VERDIGRIS, check.inflate(-6, -6), border_radius=2)
 
-            label_width = row["up"].x - check.right - 14
+            # Live meters: top bar = signal going in, bottom bar = coming out.
+            # (A delay keeps showing output after the input has gone quiet.)
+            meter = pygame.Rect(row["up"].x - METER_W - 8, rect.y + 6, METER_W, 4)
+            self._draw_meter(window, meter, getattr(effect, "meter_in", 0.0), BRASS_DARK)
+            self._draw_meter(window, meter.move(0, 7), getattr(effect, "meter_out", 0.0), VERDIGRIS)
+
+            label_width = meter.x - check.right - 14
             label_text = _fit_text(self.font, effect.type_name, max(10, label_width))
             label = self.font.render(label_text, True, TEXT_COLOR if effect.enabled else MUTED_TEXT)
             window.blit(label, (check.right + 8, rect.y + (rect.height - label.get_height()) // 2))
 
             for key, symbol in (("up", "^"), ("down", "v"), ("del", "x")):
                 button = row[key]
-                pygame.draw.rect(window, BTN_COLOR, button, border_radius=3)
+                draw_bevel(window, button, BTN_COLOR, radius=3)
                 glyph = self.font_small.render(symbol, True, TEXT_COLOR)
                 window.blit(glyph, (button.centerx - glyph.get_width() // 2, button.centery - glyph.get_height() // 2))
 
         # Add button + type list
         add = layout["add"]
-        pygame.draw.rect(window, FLASH_COLOR if self.fx_add_open else ADD_BUTTON_COLOR, add, border_radius=4)
+        draw_bevel(window, add, FLASH_COLOR if self.fx_add_open else ADD_BUTTON_COLOR)
         add_text = self.font.render("+ Add effect", True, TEXT_COLOR)
         window.blit(add_text, (add.centerx - add_text.get_width() // 2, add.centery - add_text.get_height() // 2))
 
         for name, rect in layout["add_rows"]:
             pygame.draw.rect(window, DROPDOWN_HOVER if rect.collidepoint(mouse) else DROPDOWN_BG, rect, border_radius=3)
+            pygame.draw.rect(window, BRASS_DARK, rect, 1, border_radius=3)
             text = self.font.render(name, True, TEXT_COLOR)
             window.blit(text, (rect.x + 8, rect.y + (rect.height - text.get_height()) // 2))
 
@@ -278,7 +324,7 @@ class SidePanelMixin:
 
         if selected >= 0:
             effect = effects[selected]
-            head = self.font.render(effect.type_name, True, TEXT_COLOR)
+            head = self.font.render(effect.type_name, True, BRASS_LIGHT)
             window.blit(head, (PAD + 2, params_y))
 
             for name, rect in layout["sliders"]:
@@ -290,14 +336,20 @@ class SidePanelMixin:
                 value_text = self.font_small.render(f"{value:.2f}", True, TEXT_COLOR)
                 window.blit(name_text, (rect.x, rect.y - 16))
                 window.blit(value_text, (rect.right - value_text.get_width(), rect.y - 16))
-
-                pygame.draw.rect(window, SLIDER_TRACK_COLOR, rect, border_radius=4)
-                fill = pygame.Rect(rect.x, rect.y, int(rect.width * fraction), rect.height)
-                pygame.draw.rect(window, (90, 160, 220), fill, border_radius=4)
-                pygame.draw.circle(window, TEXT_COLOR, (rect.x + int(rect.width * fraction), rect.centery), 6)
+                self._draw_slider(window, rect, fraction)
         elif effects:
             hint = self.font_small.render("Select an effect to edit it.", True, MUTED_TEXT)
             window.blit(hint, (PAD + 2, params_y))
+
+        # Master volume copy (only when the toolbar slider is hidden)
+        master = layout.get("master")
+
+        if master is not None:
+            label = self.font_small.render("Master", True, MUTED_TEXT)
+            window.blit(label, (PAD, master.centery - label.get_height() // 2))
+            self._draw_slider(window, master, self.master_volume)
+            percent = self.font_small.render(f"{int(self.master_volume * 100)}%", True, MUTED_TEXT)
+            window.blit(percent, (master.right + 12, master.centery - percent.get_height() // 2))
 
         window.set_clip(clip)
 
@@ -321,6 +373,16 @@ class SidePanelMixin:
         _, low, high = effect.PARAMS[name]
         fraction = max(0.0, min(1.0, (pos[0] - rect.x) / max(1, rect.width)))
         effect.set_param(name, low + fraction * (high - low))
+
+    def _update_master_from_mouse(self, pos):
+        rect = self._fx_layout().get("master")
+
+        if rect is None:
+            self.fx_drag_master = False
+            return
+
+        x = max(rect.left, min(rect.right - 1, pos[0]))
+        self.master_volume = max(0.0, min(1.0, (x - rect.left) / max(1, rect.width - 1)))
 
     def _panel_mouse_down(self, pos, button):
         """True if the click belongs to the panel or its resize handle."""
@@ -350,6 +412,13 @@ class SidePanelMixin:
 
         if layout["close"].collidepoint(pos):
             self.toggle_fx_panel()
+            return True
+
+        master = layout.get("master")
+
+        if master is not None and master.inflate(0, 16).collidepoint(pos):
+            self.fx_drag_master = True
+            self._update_master_from_mouse(pos)
             return True
 
         if self.fx_add_open:
@@ -430,6 +499,7 @@ class SidePanelMixin:
         if button == 1:
             self.fx_resizing = False
             self.fx_drag_param = None
+            self.fx_drag_master = False
 
         super().handle_mouse_up((pos[0] - self.fx_offset(), pos[1]), button)
 
@@ -440,6 +510,10 @@ class SidePanelMixin:
 
         if self.fx_drag_param is not None:
             self._update_param_from_mouse(pos)
+            return
+
+        if self.fx_drag_master:
+            self._update_master_from_mouse(pos)
             return
 
         super().handle_mouse_motion((pos[0] - self.fx_offset(), pos[1]))

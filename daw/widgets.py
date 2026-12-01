@@ -1,11 +1,42 @@
-"""Small reusable UI helpers."""
+"""Small reusable UI helpers (brass-bevel buttons, rivets, riveted panels)."""
 
 import pygame
 
 from .theme import *
 
-BTN_DISABLED = (38, 38, 42)
-BTN_DISABLED_TEXT = (90, 90, 95)
+BTN_DISABLED = (40, 31, 24)
+BTN_DISABLED_TEXT = (100, 86, 68)
+
+
+def draw_bevel(screen, rect, color, radius=4, border=BRASS_DARK):
+    """Raised metal-plate look: lit top edge, shaded bottom edge, brass rim."""
+    pygame.draw.rect(screen, color, rect, border_radius=radius)
+
+    if rect.width > 2 * radius + 2 and rect.height > 6:
+        pygame.draw.line(
+            screen, lighten(color, 0.22),
+            (rect.x + radius, rect.y + 1), (rect.right - radius - 1, rect.y + 1))
+        pygame.draw.line(
+            screen, darken(color, 0.35),
+            (rect.x + radius, rect.bottom - 2), (rect.right - radius - 1, rect.bottom - 2))
+
+    pygame.draw.rect(screen, border, rect, 1, border_radius=radius)
+
+
+def draw_rivet(screen, x, y, radius=2):
+    pygame.draw.circle(screen, darken(BRASS, 0.55), (x + 1, y + 1), radius)
+    pygame.draw.circle(screen, BRASS_LIGHT, (x, y), radius)
+
+
+def draw_riveted_panel(screen, rect, fill, border=BRASS, radius=6):
+    """Dark plate with a brass rim and a rivet in each corner."""
+    pygame.draw.rect(screen, fill, rect, border_radius=radius)
+    pygame.draw.rect(screen, border, rect, 2, border_radius=radius)
+
+    inset = 8
+    for x in (rect.x + inset, rect.right - inset):
+        for y in (rect.y + inset, rect.bottom - inset):
+            draw_rivet(screen, x, y)
 
 
 class Button:
@@ -31,16 +62,15 @@ class Button:
         if self.disabled:
             color = BTN_DISABLED
 
-        pygame.draw.rect(screen, color, self.rect, border_radius=4)
-        pygame.draw.rect(screen, (10, 10, 10), self.rect, 1, border_radius=4)
+        draw_bevel(screen, self.rect, color)
 
         if self.dropdown:
             section_w = 18
-            section = pygame.Rect(self.rect.right - section_w, self.rect.y + 1, section_w - 1, self.rect.height - 2)
+            section = pygame.Rect(self.rect.right - section_w, self.rect.y + 2, section_w - 2, self.rect.height - 4)
             pygame.draw.rect(screen, DROPDOWN_ARROW_BG, section)
-            pygame.draw.line(screen, (10, 10, 10), (section.left, section.top), (section.left, section.bottom))
+            pygame.draw.line(screen, BRASS_DARK, (section.left, section.top), (section.left, section.bottom))
             points = [(section.centerx - 3, section.centery - 2), (section.centerx + 3, section.centery - 2), (section.centerx, section.centery + 3)]
-            pygame.draw.polygon(screen, BTN_DISABLED_TEXT if self.disabled else MUTED_TEXT, points)
+            pygame.draw.polygon(screen, BTN_DISABLED_TEXT if self.disabled else BRASS_LIGHT, points)
             text_area_right = section.left - 3
         else:
             text_area_right = self.rect.right
@@ -48,7 +78,7 @@ class Button:
         if self.disabled:
             text_color = BTN_DISABLED_TEXT
         elif now < self.pressed_until:
-            text_color = (20, 20, 20)
+            text_color = (30, 20, 14)
         else:
             text_color = TEXT_COLOR
 
@@ -61,4 +91,4 @@ class Button:
 def draw_arrow(screen, font, x, y, direction="right"):
     """Draw a small text arrow; this is deliberately subtle."""
     symbol = ">" if direction == "right" else "v"
-    screen.blit(font.render(symbol, True, MUTED_TEXT), (x, y))
+    screen.blit(font.render(symbol, True, BRASS_LIGHT), (x, y))
