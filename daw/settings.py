@@ -8,8 +8,10 @@ import json
 import os
 
 DEFAULTS = {
+    "lock_notes": True,         # notes snap to the 16th-note grid
     "lock_playhead": False,     # clicking the ruler snaps the playhead to a 16th
     "follow_playhead": True,    # auto-scroll to keep the playhead in view
+    "light_mode": False,        # parchment theme instead of the dark one
 }
 
 

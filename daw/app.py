@@ -15,10 +15,12 @@ import pygame
 
 from .audio import start_audio
 from .config import *
+from .cursors import CursorMixin
 from .drawing import DrawingMixin
 from .drum_panel import DrumPanelMixin
 from .dropdowns import DropdownsMixin
 from .events import EventsMixin
+from .free_notes import FreeNotesMixin
 from .history import HistoryMixin
 from .metronome import MetronomeMixin
 from .mouse_down import MouseDownMixin
@@ -50,7 +52,9 @@ class PianoRollApp(
     MetronomeMixin,
     TapTempoMixin,
     PlayheadOptionsMixin,
+    FreeNotesMixin,
     TimeSignatureMixin,
+    CursorMixin,     # decides the cursor shape; OverlayMixin's version is not reached
     OverlayMixin,
     TrackReorderMixin,
     DrumPanelMixin,

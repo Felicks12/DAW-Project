@@ -10,6 +10,16 @@ from .effects import effect_from_dict
 from .tracks import Track, DrumTrack
 
 
+def _num(value):
+    """Whole numbers load as int, fractional ones (unlocked notes) as float."""
+    number = float(value)
+    return int(number) if number.is_integer() else number
+
+
+def _note(values):
+    return (_num(values[0]), _num(values[1]), _num(values[2]))
+
+
 class ProjectIOMixin:
     @staticmethod
     def _file_dialog_root():
@@ -104,7 +114,7 @@ class ProjectIOMixin:
                     saved_parts = td.get("drum_parts", {})
                     for part_name in track.parts:
                         track.parts[part_name] = {
-                            (int(n[0]), int(n[1]), int(n[2]))
+                            _note(n)
                             for n in saved_parts.get(part_name, [])
                             if len(n) == 3
                         }
@@ -118,7 +128,7 @@ class ProjectIOMixin:
                         track_type="custom" if track_type == "custom" else "instrument",
                     )
                     track.notes = {
-                        (int(n[0]), int(n[1]), int(n[2]))
+                        _note(n)
                         for n in td.get("notes", [])
                         if len(n) == 3
                     }
