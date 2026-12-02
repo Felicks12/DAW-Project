@@ -1,6 +1,6 @@
 """Settings popup, opened from a new "Settings" row in the gear menu.
 
-This mixin must be the FIRST base of PianoRollApp (after SidePanelMixin): while
+This mixin must come right after SidePanelMixin in PianoRollApp's bases: while
 the popup is open it swallows mouse, wheel and key input before any other
 mixin sees it. Mouse cursor shapes for the popup live in cursors.py.
 """
@@ -10,14 +10,13 @@ import pygame
 from .config import *
 from .settings import load_settings, save_settings
 from .theme import *
-from .theme import apply_palette
 
 # (settings key, label, description)
 SETTINGS_ROWS = [
-    ("lock_notes", "Lock Notes to Grid", "Snap notes to 16ths. Off = free placement"),
-    ("lock_playhead", "Lock Playhead to Grid", "Clicking the ruler snaps to a 16th note"),
-    ("follow_playhead", "Follow Playhead", "Keep the playhead in view while playing"),
-    ("light_mode", "Light Mode", "Parchment theme instead of the dark one"),
+    ("lock_notes", "Lock Notes to Grid", "Snap notes to the grid. Off = free placement"),
+    ("grid_32nd", "1/32 Subdivisions", "Grid lines and snapping in 32nd notes"),
+    ("lock_playhead", "Lock Playhead to Grid", "Clicking the ruler snaps to the grid"),
+    ("follow_playhead", "Follow Playhead", "Scroll along with the playhead"),
 ]
 
 ROW_H = 44
@@ -32,12 +31,6 @@ class SettingsMixin:
             self._settings = load_settings()
 
         return self._settings
-
-    def build_toolbar(self):
-        super().build_toolbar()
-
-        # Apply the saved theme once, before the first frame is drawn.
-        apply_palette(self.settings["light_mode"])
 
     # ------------------------------------------------------------------
     # Behave like the other modal popups
@@ -169,10 +162,6 @@ class SettingsMixin:
             if self._settings_row_rect_at(index).collidepoint(pos):
                 self.settings[key] = not self.settings[key]
                 save_settings(self.settings)
-
-                if key == "light_mode":
-                    apply_palette(self.settings[key])
-
                 return
 
     def handle_keydown(self, event):

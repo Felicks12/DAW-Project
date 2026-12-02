@@ -22,6 +22,7 @@ from .dropdowns import DropdownsMixin
 from .events import EventsMixin
 from .free_notes import FreeNotesMixin
 from .history import HistoryMixin
+from .measure_buttons import MeasureButtonsMixin
 from .metronome import MetronomeMixin
 from .mouse_down import MouseDownMixin
 from .mouse_motion import MouseMotionMixin
@@ -53,6 +54,7 @@ class PianoRollApp(
     TapTempoMixin,
     PlayheadOptionsMixin,
     FreeNotesMixin,
+    MeasureButtonsMixin,
     TimeSignatureMixin,
     CursorMixin,     # decides the cursor shape; OverlayMixin's version is not reached
     OverlayMixin,

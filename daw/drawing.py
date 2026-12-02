@@ -73,7 +73,7 @@ class DrawingMixin:
 
             # The drum panel replaces the piano keys, so label the C rows here.
             if is_drum and pitch % 12 == 0:
-                pitch_label = self.font_small.render(f"C{pitch // 12 - 1}", True, (95, 95, 105))
+                pitch_label = self.font_small.render(f"C{pitch // 12 - 1}", True, MUTED_TEXT)
                 self.screen.blit(pitch_label, (KEY_AREA_WIDTH + 4, int(y) + 3))
 
         current_track = self.tracks[self.current_track_index]
@@ -90,6 +90,10 @@ class DrawingMixin:
             grid_level = 2
         else:
             grid_level = 3
+
+        # Minor grid lines, derived from the palette.
+        half_line = mix_color(GRID_LINE, BG_COLOR, 0.30)
+        fine_line = mix_color(GRID_LINE, BG_COLOR, 0.55)
 
         for step in range(visible_start_step, visible_end_step + 1):
             x = self.step_to_screen_x(step)
@@ -108,11 +112,21 @@ class DrawingMixin:
                 continue
 
             if grid_level >= 2 and step % 2 == 0:
-                pygame.draw.line(self.screen, (58, 58, 65), (int(x), GRID_Y), (int(x), self.viewport_h), 1)
+                pygame.draw.line(self.screen, half_line, (int(x), GRID_Y), (int(x), self.viewport_h), 1)
                 continue
 
             if grid_level >= 3 and step % 2 != 0:
-                pygame.draw.line(self.screen, (48, 48, 54), (int(x), GRID_Y), (int(x), self.viewport_h), 1)
+                pygame.draw.line(self.screen, fine_line, (int(x), GRID_Y), (int(x), self.viewport_h), 1)
+
+        # 1/32 subdivisions: a faint line halfway between every step.
+        if self.settings["grid_32nd"] and self.step_width >= 14:
+            sub_line = mix_color(GRID_LINE, BG_COLOR, 0.45)
+
+            for step in range(visible_start_step, visible_end_step + 1):
+                x = self.step_to_screen_x(step + 0.5)
+
+                if KEY_AREA_WIDTH <= x <= self.viewport_w:
+                    pygame.draw.line(self.screen, sub_line, (int(x), GRID_Y), (int(x), self.viewport_h), 1)
 
         measure_width = self.step_width * STEPS_PER_MEASURE
         if measure_width > 0:
@@ -142,6 +156,9 @@ class DrawingMixin:
             is_moving = in_active and bool(self.moving) and note in self.moving["selected_orig"]
             is_resizing = in_active and bool(self.resizing) and note in self.resizing["selected_orig"]
 
+            # ----------------------------------------------------------
+            # Moving notes
+            # ----------------------------------------------------------
             if is_moving:
                 delta_steps = self.moving["current_delta_steps"]
                 delta_rows = self.moving["current_delta_rows"]
@@ -149,6 +166,9 @@ class DrawingMixin:
                 pitch = pitch - delta_rows
                 start = start + delta_steps
 
+            # ----------------------------------------------------------
+            # Resizing notes
+            # ----------------------------------------------------------
             if is_resizing:
                 selected_orig = self.resizing["selected_orig"]
                 current_notes = self.resizing.get("current_notes", [])

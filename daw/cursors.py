@@ -1,12 +1,11 @@
 """Mouse cursor shapes.
 
-  hand      clickable things (buttons, menu rows, keys, sliders, samples)
+  hand      clickable things (buttons, menu rows, keys, sliders, samples) and
+            note bodies (they can be dragged)
   no        disabled buttons
   ibeam     the BPM text box
   resize    note edges, the timeline ruler (scrub), the panel handle
-  move      notes (and while dragging notes / samples)
-  cross     empty grid cells (click to add a note)
-  arrow     everything else
+  arrow     everything else, including empty grid cells
 
 The shape is chosen from the mouse position every frame, using the same
 rectangles the drawing and click code use. This replaces the cursor logic
@@ -25,8 +24,6 @@ CURSORS = {
     "hand": pygame.SYSTEM_CURSOR_HAND,
     "ibeam": pygame.SYSTEM_CURSOR_IBEAM,
     "resize": pygame.SYSTEM_CURSOR_SIZEWE,
-    "move": pygame.SYSTEM_CURSOR_SIZEALL,
-    "cross": pygame.SYSTEM_CURSOR_CROSSHAIR,
     "no": pygame.SYSTEM_CURSOR_NO,
 }
 
@@ -52,12 +49,12 @@ class CursorMixin:
             return "resize"
 
         if self.moving is not None:
-            return "move"
+            return "hand"
 
         drag = self.drum_drag
 
         if drag is not None and drag["moved"]:
-            return "move"
+            return "hand"
 
         if self.dragging_master_volume or self.dragging_slider is not None:
             return "hand"
@@ -166,8 +163,12 @@ class CursorMixin:
 
             return "arrow"
 
-        # Timeline ruler: click / drag to move the playhead
+        # Timeline ruler: click / drag to move the playhead; +/- buttons at
+        # the end of the last measure.
         if y < GRID_Y:
+            if any(rect.collidepoint(pos) for rect in self.measure_button_rects().values()):
+                return "hand"
+
             return "resize" if x >= KEY_AREA_WIDTH else "arrow"
 
         # Piano keys / drum sample panel
@@ -177,7 +178,8 @@ class CursorMixin:
 
             return "hand"
 
-        # Grid
+        # Grid: note edges resize, note bodies can be dragged, empty cells
+        # keep the normal arrow.
         row = self.screen_y_to_row(y)
 
         if not (0 <= row < TOTAL_ROWS):
@@ -187,7 +189,7 @@ class CursorMixin:
 
         if self.is_drum_selected():
             hit = self.drum_note_at(pitch, int(self.screen_x_to_step(x) // 1))
-            return "move" if hit is not None else "cross"
+            return "hand" if hit is not None else "arrow"
 
         _, region = self.hit_test_note(pitch, x)
 
@@ -195,6 +197,6 @@ class CursorMixin:
             return "resize"
 
         if region == "body":
-            return "move"
+            return "hand"
 
-        return "cross"
+        return "arrow"

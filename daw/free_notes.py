@@ -1,10 +1,15 @@
-""""Lock Notes to Grid" setting.
+"""Grid resolution and free note placement.
 
-Locked (default): notes snap to 16th notes, exactly as before.
-Unlocked: notes can be placed, moved and resized freely (resolution 1/16 of a
-16th note). The playback code only starts notes whose start is a whole step,
-so this mixin starts the fractional ones at the right moment and releases
-notes at their exact end.
+The snap size depends on two settings:
+
+  Lock Notes to Grid on,  1/32 off  -> snap 1 step  (16th notes, the original behaviour)
+  Lock Notes to Grid on,  1/32 on   -> snap 1/2 step (32nd notes)
+  Lock Notes to Grid off            -> snap 1/16 step (free)
+
+With a whole-step snap everything is handled by the normal note code. With a
+smaller snap notes get fractional starts/lengths; the normal playback code only
+starts notes on whole steps, so this mixin starts the fractional ones at the
+right moment and releases notes at their exact end.
 """
 
 import time
@@ -14,32 +19,38 @@ import pygame
 from .config import *
 
 FREE_SNAP = 1.0 / 16.0          # exact in binary, so sums never drift
-MIN_FREE_LENGTH = FREE_SNAP
 SEEK_LIMIT_STEPS = 4.0          # a bigger jump in one frame is a seek, not playback
 
 
 class FreeNotesMixin:
-    def _notes_locked(self):
-        return self.settings["lock_notes"]
+    def _snap(self):
+        if not self.settings["lock_notes"]:
+            return FREE_SNAP
+
+        return 0.5 if self.settings["grid_32nd"] else 1.0
 
     # ------------------------------------------------------------------
     # Editing
     # ------------------------------------------------------------------
 
     def current_snap_steps(self):
-        if self._notes_locked():
+        snap = self._snap()
+
+        if snap == 1.0:
             return super().current_snap_steps()
 
-        return FREE_SNAP
+        return snap
 
     def add_note(self, pitch, step, audition=True):
-        if self._notes_locked():
+        snap = self._snap()
+
+        if snap == 1.0:
             return super().add_note(pitch, step, audition)
 
-        # Place the note exactly where the mouse is.
+        # Place the note exactly where the mouse is, rounded to the snap.
         exact = self.screen_x_to_step(pygame.mouse.get_pos()[0])
-        step = round(exact / FREE_SNAP) * FREE_SNAP
-        step = max(0.0, min(step, self.total_steps - FREE_SNAP))
+        step = round(exact / snap) * snap
+        step = max(0.0, min(step, self.total_steps - snap))
 
         if getattr(self.track, "is_drum_track", False):
             return super().add_note(pitch, step, audition)
@@ -56,7 +67,7 @@ class FreeNotesMixin:
             if nstart > step:
                 max_length = min(max_length, nstart - step)
 
-        if max_length < MIN_FREE_LENGTH:
+        if max_length < snap:
             return
 
         self.save_undo_state()
@@ -68,23 +79,24 @@ class FreeNotesMixin:
     def handle_mouse_motion(self, pos):
         super().handle_mouse_motion(pos)
 
-        # The normal resize drag rounds to whole steps; redo it freely.
-        if self.resizing is not None and not self._notes_locked():
-            self._free_resize(pos[0])
+        # The normal resize drag rounds to whole steps; redo it with the snap.
+        if self.resizing is not None and self._snap() != 1.0:
+            self._fractional_resize(pos[0])
 
-    def _free_resize(self, mouse_x):
+    def _fractional_resize(self, mouse_x):
+        snap = self._snap()
         r = self.resizing
-        delta = round((mouse_x - r["mouse_x_start"]) / self.step_width / FREE_SNAP) * FREE_SNAP
+        delta = round((mouse_x - r["mouse_x_start"]) / self.step_width / snap) * snap
         edge = r["edge"]
         new_notes = []
 
         for pitch, start, length in r["selected_orig"]:
             if edge == "right":
-                new_length = max(MIN_FREE_LENGTH, min(length + delta, self.total_steps - start))
+                new_length = max(snap, min(length + delta, self.total_steps - start))
                 new_notes.append((pitch, start, new_length))
             else:
                 right_edge = start + length
-                new_start = max(0.0, min(start + delta, right_edge - MIN_FREE_LENGTH))
+                new_start = max(0.0, min(start + delta, right_edge - snap))
                 new_notes.append((pitch, new_start, right_edge - new_start))
 
         selected_set = set(r["selected_orig"])
