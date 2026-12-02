@@ -83,7 +83,7 @@ class ViewAllMixin:
 
     def draw_view_all_legend(self):
         x = KEY_AREA_WIDTH + 4
-        y = self.viewport_h - 14
+        y = self.footer_y()
 
         label = self.font_small.render("All tracks:", True, MUTED_TEXT)
         self.screen.blit(label, (x, y))

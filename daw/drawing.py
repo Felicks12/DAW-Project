@@ -380,19 +380,20 @@ class DrawingMixin:
         self.draw_drum_drag()
         self.draw_help()
 
+        # Hint / status / legend line, just above the horizontal scroll bar.
         if self.view_all_tracks:
             self.draw_view_all_legend()
         else:
             hint = "Space: play/pause   Right click: delete   Shift+drag: select   Ctrl+C/V: copy/paste   Ctrl+Z: undo"
             text = self.font_small.render(hint, True, MUTED_TEXT)
-            self.screen.blit(text, (KEY_AREA_WIDTH + 4, self.viewport_h - 14))
+            self.screen.blit(text, (KEY_AREA_WIDTH + 4, self.footer_y()))
 
         if self.status_message and pygame.time.get_ticks() < self.status_until:
             status = self.font_small.render(
                 self.status_message, True,
                 ERROR_COLOR if "failed" in self.status_message.lower() else MUTED_TEXT,
             )
-            self.screen.blit(status, (self.viewport_w - status.get_width() - 10, self.viewport_h - 14))
+            self.screen.blit(status, (self.viewport_w - status.get_width() - 10, self.footer_y()))
 
         self.draw_track_naming()
         self.draw_track_settings()

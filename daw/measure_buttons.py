@@ -1,9 +1,9 @@
 """Measure button at the end of the last measure.
 
 One small button, vertically centered on the grid, just past the last
-measure (scroll right to reach it). It opens a menu where you pick a number
-(type it, or use - / +, like the tempo box) and press Add or Remove to add or
-remove that many measures from the current total.
+measure (scroll right to reach it, or use the scroll bar). It opens a menu
+where you pick a number (type it, or use - / +, like the tempo box) and press
+Add or Remove to add or remove that many measures from the current total.
 
 Removing is refused while any of the measures it would remove still contain
 notes, so nothing is ever deleted by accident.
@@ -12,6 +12,7 @@ notes, so nothing is ever deleted by accident.
 import pygame
 
 from .config import *
+from .hscroll import HScrollMixin
 from .theme import *
 from .widgets import draw_bevel, draw_riveted_panel
 
@@ -23,7 +24,7 @@ MAX_AMOUNT = MAX_MEASURES - MIN_MEASURES
 REMOVE_COLOR = (140, 66, 50)
 
 
-class MeasureButtonsMixin:
+class MeasureButtonsMixin(HScrollMixin):
     show_measure_menu = False
     measure_amount = 1
     measure_editing = False
@@ -212,7 +213,7 @@ class MeasureButtonsMixin:
             rect = rects[name]
             shade = BTN_DISABLED if not enabled else (FLASH_COLOR if rect.collidepoint(mouse) else color)
             draw_bevel(self.screen, rect, shade, radius=4)
-            caption = self.font.render(f"{word} {self.measure_amount}", True, TEXT_COLOR if enabled else BTN_DISABLED_TEXT)
+            caption = self.font.render(word, True, TEXT_COLOR if enabled else BTN_DISABLED_TEXT)
             self.screen.blit(caption, (rect.centerx - caption.get_width() // 2, rect.centery - caption.get_height() // 2))
 
         hint = self.font_small.render("Remove needs empty measures", True, MUTED_TEXT)
