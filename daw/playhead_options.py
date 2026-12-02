@@ -13,11 +13,10 @@ FOLLOW_ANCHOR = 0.35
 class PlayheadOptionsMixin:
     def set_playhead_from_mouse(self, mouse_x):
         if self.settings["lock_playhead"]:
-            # Snap to the grid (32nds when 1/32 is on). The tiny offset keeps
-            # the converted step from landing just BELOW the line (float
-            # error), which would make int(step) start on the previous step.
-            snap = 0.5 if self.settings["grid_32nd"] else 1.0
-            step = round(self.screen_x_to_step(mouse_x) / snap) * snap
+            # Snap to the nearest step line. The tiny offset keeps the
+            # converted step from landing just BELOW the line (float error),
+            # which would make int(step) start on the previous step.
+            step = round(self.screen_x_to_step(mouse_x))
             mouse_x = self.step_to_screen_x(step + 1e-6)
 
         super().set_playhead_from_mouse(mouse_x)

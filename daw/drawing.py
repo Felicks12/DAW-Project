@@ -118,16 +118,6 @@ class DrawingMixin:
             if grid_level >= 3 and step % 2 != 0:
                 pygame.draw.line(self.screen, fine_line, (int(x), GRID_Y), (int(x), self.viewport_h), 1)
 
-        # 1/32 subdivisions: a faint line halfway between every step.
-        if self.settings["grid_32nd"] and self.step_width >= 14:
-            sub_line = mix_color(GRID_LINE, BG_COLOR, 0.45)
-
-            for step in range(visible_start_step, visible_end_step + 1):
-                x = self.step_to_screen_x(step + 0.5)
-
-                if KEY_AREA_WIDTH <= x <= self.viewport_w:
-                    pygame.draw.line(self.screen, sub_line, (int(x), GRID_Y), (int(x), self.viewport_h), 1)
-
         measure_width = self.step_width * STEPS_PER_MEASURE
         if measure_width > 0:
             first_measure = max(0, int(self.scroll_x / measure_width) - 1)

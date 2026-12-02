@@ -1,13 +1,10 @@
-"""Grid resolution and free note placement.
+"""Free note placement (the "Lock Notes to Grid" setting).
 
-The snap size depends on two settings:
+Locked (default): notes snap to whole steps (16th notes), handled entirely by
+the normal note code.
 
-  Lock Notes to Grid on,  1/32 off  -> snap 1 step  (16th notes, the original behaviour)
-  Lock Notes to Grid on,  1/32 on   -> snap 1/2 step (32nd notes)
-  Lock Notes to Grid off            -> snap 1/16 step (free)
-
-With a whole-step snap everything is handled by the normal note code. With a
-smaller snap notes get fractional starts/lengths; the normal playback code only
+Unlocked: notes can be placed, moved and resized freely (resolution 1/16 of a
+step). Notes then get fractional starts/lengths. The normal playback code only
 starts notes on whole steps, so this mixin starts the fractional ones at the
 right moment and releases notes at their exact end.
 """
@@ -24,10 +21,7 @@ SEEK_LIMIT_STEPS = 4.0          # a bigger jump in one frame is a seek, not play
 
 class FreeNotesMixin:
     def _snap(self):
-        if not self.settings["lock_notes"]:
-            return FREE_SNAP
-
-        return 0.5 if self.settings["grid_32nd"] else 1.0
+        return 1.0 if self.settings["lock_notes"] else FREE_SNAP
 
     # ------------------------------------------------------------------
     # Editing
@@ -79,11 +73,11 @@ class FreeNotesMixin:
     def handle_mouse_motion(self, pos):
         super().handle_mouse_motion(pos)
 
-        # The normal resize drag rounds to whole steps; redo it with the snap.
+        # The normal resize drag rounds to whole steps; redo it freely.
         if self.resizing is not None and self._snap() != 1.0:
-            self._fractional_resize(pos[0])
+            self._free_resize(pos[0])
 
-    def _fractional_resize(self, mouse_x):
+    def _free_resize(self, mouse_x):
         snap = self._snap()
         r = self.resizing
         delta = round((mouse_x - r["mouse_x_start"]) / self.step_width / snap) * snap

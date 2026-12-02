@@ -14,7 +14,6 @@ from .theme import *
 # (settings key, label, description)
 SETTINGS_ROWS = [
     ("lock_notes", "Lock Notes to Grid", "Snap notes to the grid. Off = free placement"),
-    ("grid_32nd", "1/32 Subdivisions", "Grid lines and snapping in 32nd notes"),
     ("lock_playhead", "Lock Playhead to Grid", "Clicking the ruler snaps to the grid"),
     ("follow_playhead", "Follow Playhead", "Scroll along with the playhead"),
 ]

@@ -9,7 +9,6 @@ import os
 
 DEFAULTS = {
     "lock_notes": True,         # notes snap to the grid (off = free placement)
-    "grid_32nd": False,         # 1/32 subdivisions: grid lines and snapping
     "lock_playhead": False,     # clicking the ruler snaps the playhead to the grid
     "follow_playhead": True,    # scroll along with the playhead while playing
 }

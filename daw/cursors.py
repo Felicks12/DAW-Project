@@ -3,7 +3,7 @@
   hand      clickable things (buttons, menu rows, keys, sliders, samples) and
             note bodies (they can be dragged)
   no        disabled buttons
-  ibeam     the BPM text box
+  ibeam     text boxes (BPM, measure amount)
   resize    note edges, the timeline ruler (scrub), the panel handle
   arrow     everything else, including empty grid cells
 
@@ -73,6 +73,9 @@ class CursorMixin:
 
         # Open menus: hand inside them, plain arrow outside (a click outside
         # only closes the menu).
+        if self.show_measure_menu:
+            return self._measure_menu_cursor(pos)
+
         if self.show_metro_menu:
             return self._metro_cursor(pos)
 
@@ -113,6 +116,20 @@ class CursorMixin:
         rects = self._metro_rects()
 
         if rects["toggle"].collidepoint(pos) or rects["pad"].collidepoint(pos):
+            return "hand"
+
+        return "arrow"
+
+    def _measure_menu_cursor(self, pos):
+        rects = self.measure_menu_rects()
+
+        if rects["box"].collidepoint(pos):
+            return "ibeam"
+
+        if any(rects[name].collidepoint(pos) for name in ("minus", "plus", "add", "remove")):
+            return "hand"
+
+        if self.measure_button_rect().collidepoint(pos):
             return "hand"
 
         return "arrow"
@@ -163,12 +180,8 @@ class CursorMixin:
 
             return "arrow"
 
-        # Timeline ruler: click / drag to move the playhead; +/- buttons at
-        # the end of the last measure.
+        # Timeline ruler: click / drag to move the playhead
         if y < GRID_Y:
-            if any(rect.collidepoint(pos) for rect in self.measure_button_rects().values()):
-                return "hand"
-
             return "resize" if x >= KEY_AREA_WIDTH else "arrow"
 
         # Piano keys / drum sample panel
@@ -176,6 +189,10 @@ class CursorMixin:
             if self.is_drum_selected():
                 return "hand" if self.drum_panel_part_at(pos) is not None else "arrow"
 
+            return "hand"
+
+        # The measure button at the end of the last measure
+        if self.measure_button_visible() and self.measure_button_rect().collidepoint(pos):
             return "hand"
 
         # Grid: note edges resize, note bodies can be dragged, empty cells
