@@ -1,19 +1,33 @@
-"""Small reusable UI helpers (brass-bevel buttons, rivets, riveted panels).
+"""Small reusable UI helpers: icon buttons, tooltips, brass bevels, rivets,
+riveted panels."""
 
-Palette colors are looked up when drawing (never used as default argument
-values) so that switching between the dark and light theme works.
-"""
+import math
 
 import pygame
 
 from .theme import *
 
+# Buttons whose label is one of these draw an icon instead of the text.
+# label -> (icon, tooltip)
+ICON_BUTTONS = {
+    "Play": ("play", "Play  (Space)"),
+    "Pause": ("pause", "Pause  (Space)"),
+    "Stop": ("stop", "Stop"),
+    "View All": ("eye", "View all tracks"),
+    "Effects": ("fx", "Effects panel"),
+}
+EFFECTS_BUTTON_W = 42       # the side panel creates this button wider than needed
+TOOLTIP_DELAY_MS = 450
 
-def draw_bevel(screen, rect, color, radius=4, border=None):
+_pending_tooltip = {}
+
+
+# ---------------------------------------------------------------------------
+# Metal plate drawing
+# ---------------------------------------------------------------------------
+
+def draw_bevel(screen, rect, color, radius=4, border=BRASS_DARK):
     """Raised metal-plate look: lit top edge, shaded bottom edge, brass rim."""
-    if border is None:
-        border = BRASS_DARK
-
     pygame.draw.rect(screen, color, rect, border_radius=radius)
 
     if rect.width > 2 * radius + 2 and rect.height > 6:
@@ -32,28 +46,100 @@ def draw_rivet(screen, x, y, radius=2):
     pygame.draw.circle(screen, BRASS_LIGHT, (x, y), radius)
 
 
-def draw_riveted_panel(screen, rect, fill, border=None, radius=6):
-    """Plate with a brass rim and a rivet in each corner."""
-    if border is None:
-        border = BRASS
-
+def draw_panel_frame(screen, rect, fill, radius=4, border=BRASS):
+    """Plate with a brass rim (no rivets; add them AFTER the content)."""
     pygame.draw.rect(screen, fill, rect, border_radius=radius)
-    pygame.draw.rect(screen, border, rect, 2, border_radius=radius)
+    pygame.draw.rect(screen, border, rect, 1, border_radius=radius)
 
-    inset = 8
-    for x in (rect.x + inset, rect.right - inset):
-        for y in (rect.y + inset, rect.bottom - inset):
+
+def draw_panel_rivets(screen, rect, inset=6):
+    """One rivet in each corner."""
+    for x in (rect.x + inset, rect.right - inset - 1):
+        for y in (rect.y + inset, rect.bottom - inset - 1):
             draw_rivet(screen, x, y)
 
 
+def draw_riveted_panel(screen, rect, fill, border=BRASS, radius=6):
+    """Dark plate with a thick brass rim and rivets in the corners."""
+    pygame.draw.rect(screen, fill, rect, border_radius=radius)
+    pygame.draw.rect(screen, border, rect, 2, border_radius=radius)
+    draw_panel_rivets(screen, rect, inset=8)
+
+
+# ---------------------------------------------------------------------------
+# Icons
+# ---------------------------------------------------------------------------
+
+def draw_icon(screen, font, name, rect, color):
+    cx, cy = rect.center
+
+    if name == "play":
+        pygame.draw.polygon(screen, color, [(cx - 3, cy - 7), (cx - 3, cy + 7), (cx + 8, cy)])
+
+    elif name == "pause":
+        pygame.draw.rect(screen, color, (cx - 6, cy - 7, 4, 14), border_radius=1)
+        pygame.draw.rect(screen, color, (cx + 2, cy - 7, 4, 14), border_radius=1)
+
+    elif name == "stop":
+        pygame.draw.rect(screen, color, (cx - 6, cy - 6, 12, 12), border_radius=2)
+
+    elif name == "eye":
+        outline = [
+            (cx - 10, cy), (cx - 6, cy - 4), (cx - 2, cy - 6), (cx + 2, cy - 6), (cx + 6, cy - 4),
+            (cx + 10, cy), (cx + 6, cy + 4), (cx + 2, cy + 6), (cx - 2, cy + 6), (cx - 6, cy + 4),
+        ]
+        pygame.draw.polygon(screen, color, outline, 2)
+        pygame.draw.circle(screen, color, (cx, cy), 4)
+        pygame.draw.circle(screen, darken(color, 0.85), (cx, cy), 1)
+
+    elif name == "fx":
+        text = font.render("FX", True, color)
+        screen.blit(text, (cx - 16, cy - text.get_height() // 2))
+
+        star_x, star_y = cx + 12, cy - 1
+        points = []
+
+        for i in range(10):
+            angle = -math.pi / 2 + i * math.pi / 5
+            radius = 6.0 if i % 2 == 0 else 2.6
+            points.append((star_x + radius * math.cos(angle), star_y + radius * math.sin(angle)))
+
+        pygame.draw.polygon(screen, BRASS_LIGHT, points)
+
+
+def draw_pending_tooltip(screen, font):
+    """Draw (and clear) the tooltip a hovered button asked for."""
+    if not _pending_tooltip:
+        return
+
+    rect, tip = _pending_tooltip["tip"]
+    _pending_tooltip.clear()
+
+    text = font.render(tip, True, TEXT_COLOR)
+    box = pygame.Rect(rect.x, rect.bottom + 6, text.get_width() + 14, text.get_height() + 8)
+    box.right = min(box.right, screen.get_width() - 4)
+
+    draw_panel_frame(screen, box, DROPDOWN_BG, radius=3)
+    screen.blit(text, (box.x + 7, box.y + 4))
+
+
+# ---------------------------------------------------------------------------
+# Widgets
+# ---------------------------------------------------------------------------
+
 class Button:
-    def __init__(self, rect, label, dropdown=False):
+    def __init__(self, rect, label, dropdown=False, tooltip=None):
         self.rect = pygame.Rect(rect)
         self.label = label
         self.dropdown = dropdown
+        self.tooltip = tooltip
         self.pressed_until = 0
+        self._hover_since = None
         # A disabled button is greyed out and ignores clicks.
         self.disabled = False
+
+        if label == "Effects":
+            self.rect.width = EFFECTS_BUTTON_W
 
     def contains(self, pos):
         return not self.disabled and self.rect.collidepoint(pos)
@@ -61,10 +147,7 @@ class Button:
     def flash(self, duration=65):
         self.pressed_until = pygame.time.get_ticks() + duration
 
-    def draw(self, screen, font, active=False, active_color=None):
-        if active_color is None:
-            active_color = BTN_ACTIVE
-
+    def draw(self, screen, font, active=False, active_color=BTN_ACTIVE):
         now = pygame.time.get_ticks()
         color = active_color if active else BTN_COLOR
         if now < self.pressed_until:
@@ -72,7 +155,16 @@ class Button:
         if self.disabled:
             color = BTN_DISABLED
 
-        draw_bevel(screen, self.rect, color)
+        draw_bevel(screen, self.rect, color, radius=3)
+
+        icon, icon_tip = ICON_BUTTONS.get(self.label, (None, None))
+
+        if self.disabled:
+            text_color = BTN_DISABLED_TEXT
+        elif now < self.pressed_until:
+            text_color = (30, 20, 14)
+        else:
+            text_color = TEXT_COLOR
 
         if self.dropdown:
             section_w = 18
@@ -85,17 +177,24 @@ class Button:
         else:
             text_area_right = self.rect.right
 
-        if self.disabled:
-            text_color = BTN_DISABLED_TEXT
-        elif now < self.pressed_until:
-            text_color = (34, 22, 14)
+        if icon:
+            draw_icon(screen, font, icon, self.rect, text_color)
         else:
-            text_color = TEXT_COLOR
+            text = font.render(self.label, True, text_color)
+            tx = self.rect.x + (text_area_right - self.rect.x - text.get_width()) // 2
+            ty = self.rect.y + (self.rect.height - text.get_height()) // 2
+            screen.blit(text, (tx, ty))
 
-        text = font.render(self.label, True, text_color)
-        tx = self.rect.x + (text_area_right - self.rect.x - text.get_width()) // 2
-        ty = self.rect.y + (self.rect.height - text.get_height()) // 2
-        screen.blit(text, (tx, ty))
+        # Tooltip after the mouse rests on the button for a moment.
+        tip = self.tooltip or icon_tip
+
+        if tip and not self.disabled and self.rect.collidepoint(pygame.mouse.get_pos()):
+            if self._hover_since is None:
+                self._hover_since = now
+            elif now - self._hover_since > TOOLTIP_DELAY_MS:
+                _pending_tooltip["tip"] = (self.rect, tip)
+        else:
+            self._hover_since = None
 
 
 def draw_arrow(screen, font, x, y, direction="right"):

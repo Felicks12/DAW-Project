@@ -100,10 +100,7 @@ class CursorMixin:
         return self._main_cursor(pos)
 
     def _settings_cursor(self, pos):
-        panel = self._settings_panel_rect()
-        close = pygame.Rect(panel.right - 30, panel.y + 8, 22, 22)
-
-        if close.collidepoint(pos):
+        if self._settings_close_rect().collidepoint(pos):
             return "hand"
 
         for index in range(len(SETTINGS_ROWS)):

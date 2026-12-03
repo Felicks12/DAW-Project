@@ -1,6 +1,6 @@
 """Settings popup, opened from a new "Settings" row in the gear menu.
 
-This mixin must come right after SidePanelMixin in PianoRollApp's bases: while
+This mixin must be the FIRST base of PianoRollApp (after the side panel): while
 the popup is open it swallows mouse, wheel and key input before any other
 mixin sees it. Mouse cursor shapes for the popup live in cursors.py.
 """
@@ -10,6 +10,7 @@ import pygame
 from .config import *
 from .settings import load_settings, save_settings
 from .theme import *
+from .widgets import draw_bevel, draw_panel_frame, draw_panel_rivets
 
 # (settings key, label, description)
 SETTINGS_ROWS = [
@@ -63,7 +64,7 @@ class SettingsMixin:
             pygame.draw.rect(self.screen, DROPDOWN_HOVER, row)
 
         text = self.font.render("Settings", True, TEXT_COLOR)
-        self.screen.blit(text, (row.x + 10, row.y + (row.height - text.get_height()) // 2))
+        self.screen.blit(text, (row.x + 12, row.y + (row.height - text.get_height()) // 2))
 
     # ------------------------------------------------------------------
     # Popup geometry
@@ -73,6 +74,10 @@ class SettingsMixin:
         width = 440
         height = 64 + len(SETTINGS_ROWS) * ROW_H + 16
         return pygame.Rect((self.viewport_w - width) // 2, (self.viewport_h - height) // 2, width, height)
+
+    def _settings_close_rect(self):
+        panel = self._settings_panel_rect()
+        return pygame.Rect(panel.right - 34, panel.y + 12, 22, 22)
 
     def _settings_row_rect_at(self, index):
         panel = self._settings_panel_rect()
@@ -92,20 +97,20 @@ class SettingsMixin:
             return
 
         overlay = pygame.Surface((self.viewport_w, self.viewport_h), pygame.SRCALPHA)
-        overlay.fill((0, 0, 0, 130))
+        overlay.fill((0, 0, 0, 140))
         self.screen.blit(overlay, (0, 0))
 
         panel = self._settings_panel_rect()
-        pygame.draw.rect(self.screen, MODAL_BG, panel, border_radius=8)
-        pygame.draw.rect(self.screen, MODAL_BORDER, panel, 1, border_radius=8)
+        draw_panel_frame(self.screen, panel, MODAL_BG, radius=6)
+        pygame.draw.rect(self.screen, BRASS_DARK, panel.inflate(-6, -6), 1, border_radius=4)
 
-        title = self.font_title.render("Settings", True, TEXT_COLOR)
-        self.screen.blit(title, (panel.x + 18, panel.y + 14))
+        title = self.font_title.render("Settings", True, BRASS_LIGHT)
+        self.screen.blit(title, (panel.x + 22, panel.y + 16))
 
-        close = pygame.Rect(panel.right - 30, panel.y + 8, 22, 22)
-        pygame.draw.rect(self.screen, BTN_COLOR, close, border_radius=4)
+        close = self._settings_close_rect()
+        draw_bevel(self.screen, close, BTN_COLOR, radius=3)
         x_text = self.font.render("x", True, TEXT_COLOR)
-        self.screen.blit(x_text, (close.x + 7, close.y + 4))
+        self.screen.blit(x_text, (close.centerx - x_text.get_width() // 2, close.centery - x_text.get_height() // 2))
 
         mouse = pygame.mouse.get_pos()
 
@@ -121,14 +126,23 @@ class SettingsMixin:
             note = self.font_small.render(description, True, MUTED_TEXT)
             self.screen.blit(note, (row.x + 10, row.y + 5 + name.get_height() + 3))
 
+            # Brass toggle: a recessed slot with a sliding knob.
             enabled = self.settings[key]
             switch = pygame.Rect(row.right - 50, row.centery - 9, 38, 18)
-            pygame.draw.rect(self.screen, METER_OK_COLOR if enabled else BTN_COLOR, switch, border_radius=9)
-            knob_x = switch.right - 9 if enabled else switch.x + 9
-            pygame.draw.circle(self.screen, TEXT_COLOR, (knob_x, switch.centery), 7)
+            pygame.draw.rect(self.screen, INPUT_BOX_COLOR, switch, border_radius=9)
+            pygame.draw.rect(self.screen, BRASS_DARK, switch, 1, border_radius=9)
+
+            if enabled:
+                pygame.draw.rect(self.screen, VERDIGRIS, switch.inflate(-6, -6), border_radius=6)
+
+            knob_x = switch.right - 10 if enabled else switch.x + 10
+            pygame.draw.circle(self.screen, BRASS_LIGHT, (knob_x, switch.centery), 7)
+            pygame.draw.circle(self.screen, BRASS_DARK, (knob_x, switch.centery), 7, 1)
 
         saved = self.font_small.render("Changes are saved automatically.", True, MUTED_TEXT)
-        self.screen.blit(saved, (panel.x + 18, panel.bottom - 22))
+        self.screen.blit(saved, (panel.x + 22, panel.bottom - 24))
+
+        draw_panel_rivets(self.screen, panel, inset=8)
 
     # ------------------------------------------------------------------
     # Input
@@ -151,9 +165,8 @@ class SettingsMixin:
             return
 
         panel = self._settings_panel_rect()
-        close = pygame.Rect(panel.right - 30, panel.y + 8, 22, 22)
 
-        if close.collidepoint(pos) or not panel.collidepoint(pos):
+        if self._settings_close_rect().collidepoint(pos) or not panel.collidepoint(pos):
             self.show_settings = False
             return
 
