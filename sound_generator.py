@@ -1,21 +1,19 @@
 """
 sound_generator.py
 
-Generated sounds, so instruments don't depend on sample files:
+Generated sounds only - no sample files are used:
 
 * PartialVoice    - additive / inharmonic-partial synthesis (piano, strings,
                     brass, woodwinds, organ, mallets, synth leads and pads)
 * FMVoice         - FM layers (electric piano)
 * PluckVoice      - Karplus-Strong plucked string (guitars, basses)
 * GeneratorEngine - SynthEngine that plays the patches above
-* DrumEngine      - drum kit that loads WAV files when it finds them and
-                    synthesizes any missing part (generate_drum_sample)
+* DrumEngine      - drum kit synthesized by generate_drum_sample()
 
 Everything is vectorised with numpy so it can run inside the audio callback.
 """
 
 import math
-import os
 
 import numpy as np
 
@@ -23,7 +21,6 @@ from synth_engine import (
     SAMPLE_RATE,
     Sample,
     SynthEngine,
-    load_wav_file,
     midi_note_to_freq,
 )
 
@@ -221,9 +218,6 @@ PATCHES = {
         decays=[2.2, 4.0, 7.0, 10.0], a=0.001, d=0.1, s=1.0, r=0.25,
         decay_pitch=0.3, gain=0.45),
 }
-
-# Sounds that prefer real recordings when the sample files exist.
-SAMPLE_BACKED = {"Grand Piano": "piano"}
 
 
 # ---------------------------------------------------------------------------
@@ -448,14 +442,14 @@ def make_voice(note, velocity, patch):
 
 class GeneratorEngine(SynthEngine):
     """
-    SynthEngine that plays generated instrument patches.
+    SynthEngine that plays generated instrument patches (never samples).
 
-    Instrument tracks never use drums, so the per-engine drum sample loading
+    Instrument tracks never use drums, so the per-engine drum sample setup
     done by SynthEngine.__init__ is skipped (faster track creation).
     """
 
     def __init__(self, *args, **kwargs):
-        self.patch = None
+        self.patch = PATCHES["Lead"]
         self.sound_name = None
         super().__init__(*args, **kwargs)
 
@@ -464,24 +458,10 @@ class GeneratorEngine(SynthEngine):
 
     def set_sound(self, sound):
         self.sound_name = sound
-
-        backed = SAMPLE_BACKED.get(sound)
-        if backed is not None:
-            self.set_instrument(backed)
-            if self._samples.get(backed):
-                # Real recordings found - use them.
-                self.patch = None
-                return
-        else:
-            self.set_instrument(None)
-
+        self.set_instrument(None)       # never use sample files
         self.patch = PATCHES.get(sound) or PATCHES["Lead"]
 
     def note_on(self, note, velocity=100):
-        if self.patch is None:
-            super().note_on(note, velocity)
-            return
-
         with self._lock:
             if len(self._voices) >= self.max_voices and note not in self._voices:
                 del self._voices[next(iter(self._voices))]
@@ -493,15 +473,7 @@ class GeneratorEngine(SynthEngine):
 # Drums
 # ---------------------------------------------------------------------------
 
-DRUM_FILE_STEMS = {
-    "Kick": ("kick_1", "kick"),
-    "Snare": ("snare_1", "snare"),
-    "Closed Hat": ("hat_1", "closed_hat", "closed_hat_1"),
-    "Open Hat": ("open_hat", "open_hat_1"),
-    "Crash": ("crash_1", "crash"),
-    "Low Tom": ("lo_tom_1", "low_tom_1", "low_tom"),
-    "High Tom": ("hi_tom_1", "high_tom_1", "high_tom"),
-}
+DRUM_PARTS = ("Kick", "Snare", "Closed Hat", "Open Hat", "Crash", "Low Tom", "High Tom")
 
 
 def generate_drum_sample(part):
@@ -562,50 +534,15 @@ def generate_drum_sample(part):
 
 class DrumEngine(SynthEngine):
     """
-    Drum kit engine.
-
-    Finds WAVs case-insensitively (Samples/Drums, Lo_Tom_1.wav, ...) and
-    synthesizes any part whose file is missing, so every drum part always
-    makes sound. sample_sources[part] is the file name or "generated".
+    Drum kit made entirely of generated sounds (no sample files).
+    sample_sources[part] is "generated" for every part.
     """
 
     def __init__(self, *args, **kwargs):
         self.sample_sources = {}
         super().__init__(*args, **kwargs)
 
-    def _find_drum_folder(self):
-        root = self.sample_root
-        if not os.path.isdir(root):
-            return None
-        for entry in os.listdir(root):
-            full = os.path.join(root, entry)
-            if entry.lower() == "drums" and os.path.isdir(full):
-                return full
-        return None
-
     def load_drum_samples(self, drum_folder):
-        folder = self._find_drum_folder()
-        files = {}
-        if folder is not None:
-            files = {name.lower(): name for name in os.listdir(folder)}
-
-        for part, stems in DRUM_FILE_STEMS.items():
-            sample = None
-            source = "generated"
-
-            for stem in stems:
-                filename = files.get(stem + ".wav")
-                if filename is None:
-                    continue
-                try:
-                    sample = load_wav_file(os.path.join(folder, filename))
-                    source = filename
-                    break
-                except Exception as exc:
-                    print(f"Could not load drum sample {filename}: {exc}")
-
-            if sample is None:
-                sample = generate_drum_sample(part)
-
-            self._drum_samples[part] = sample
-            self.sample_sources[part] = source
+        for part in DRUM_PARTS:
+            self._drum_samples[part] = generate_drum_sample(part)
+            self.sample_sources[part] = "generated"

@@ -60,6 +60,11 @@ class ProjectIOMixin:
                 "sound": track.sound,
                 "waveform": track.engine.waveform_name,
                 "effects": [fx.to_dict() for fx in track.effects],
+                "eq": {
+                    "bass": track.eq.bass_gain,
+                    "mid": track.eq.mid_gain,
+                    "treble": track.eq.treble_gain,
+                },
             }
 
             if getattr(track, "is_drum_track", False):
@@ -68,11 +73,6 @@ class ProjectIOMixin:
                     for part_name, notes in track.parts.items()
                 }
             else:
-                track_data["eq"] = {
-                    "bass": track.eq.bass_gain,
-                    "mid": track.eq.mid_gain,
-                    "treble": track.eq.treble_gain,
-                }
                 track_data["notes"] = [list(n) for n in sorted(track.notes)]
 
             data["tracks"].append(track_data)
@@ -132,10 +132,12 @@ class ProjectIOMixin:
                         for n in td.get("notes", [])
                         if len(n) == 3
                     }
-                    eq_data = td.get("eq", {})
-                    track.eq.bass_gain = float(eq_data.get("bass", 1.0))
-                    track.eq.mid_gain = float(eq_data.get("mid", 1.0))
-                    track.eq.treble_gain = float(eq_data.get("treble", 1.0))
+
+                # EQ (every track has one, drums included)
+                eq_data = td.get("eq", {})
+                track.eq.bass_gain = float(eq_data.get("bass", 1.0))
+                track.eq.mid_gain = float(eq_data.get("mid", 1.0))
+                track.eq.treble_gain = float(eq_data.get("treble", 1.0))
 
                 # Effects (unknown effect types in the file are skipped).
                 rebuilt = (effect_from_dict(fx) for fx in td.get("effects", []))

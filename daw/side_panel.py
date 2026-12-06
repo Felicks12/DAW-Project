@@ -20,8 +20,9 @@ in the toolbar, a copy is shown at the bottom of the panel.
 This mixin must be the FIRST base of PianoRollApp.
 
 Current scope: per-track effect list (enable, reorder, remove, add) with
-live level meters, and the selected effect's parameter sliders. The effect
-browser, automation and the node editor come later.
+live level meters, a searchable "add effect" list (alphabetical), and the
+selected effect's parameter sliders. Automation and the node editor come
+later.
 """
 
 import pygame
@@ -48,6 +49,7 @@ def _window_mouse():
 
 class SidePanelMixin:
     fx_drag_master = False
+    fx_search = ""          # text typed into the "add effect" search box
 
     # ------------------------------------------------------------------
     # Geometry / screen redirect
@@ -111,7 +113,7 @@ class SidePanelMixin:
         self.fx_resizing = False
         self.fx_drag_param = None
         self.fx_drag_master = False
-        self.fx_add_open = False
+        self._set_add_open(False)
 
         if self.fx_panel_open:
             self._set_panel_width(self.fx_panel_w)
@@ -123,6 +125,25 @@ class SidePanelMixin:
     def _fx_selected_index(self):
         selected = self.fx_selected
         return selected if 0 <= selected < len(self.track.effects) else -1
+
+    # ------------------------------------------------------------------
+    # "Add effect" list with search
+    # ------------------------------------------------------------------
+
+    def _set_add_open(self, value):
+        self.fx_add_open = value
+        self.fx_search = ""
+
+    def _fx_matches(self):
+        """Effect names containing the search text, alphabetical."""
+        query = self.fx_search.strip().lower()
+        return [name for name in sorted(EFFECT_TYPES, key=str.lower) if query in name.lower()]
+
+    def _add_effect_named(self, name):
+        track = self.track
+        add_effect(track, create_effect(name))
+        self.fx_selected = len(track.effects) - 1
+        self._set_add_open(False)
 
     def _fx_layout(self):
         """Rects for everything in the panel (window coordinates)."""
@@ -161,9 +182,17 @@ class SidePanelMixin:
         y += 36
 
         if self.fx_add_open:
-            for name in EFFECT_TYPES:
+            layout["search"] = pygame.Rect(PAD + 6, y, panel_w - 2 * PAD - 12, 24)
+            y += 28
+
+            matches = self._fx_matches()
+
+            for name in matches:
                 layout["add_rows"].append((name, pygame.Rect(PAD + 6, y, panel_w - 2 * PAD - 12, 24)))
                 y += 26
+
+            if not matches:
+                y += 22
 
             y += 4
 
@@ -307,11 +336,32 @@ class SidePanelMixin:
                 glyph = self.font_small.render(symbol, True, TEXT_COLOR)
                 window.blit(glyph, (button.centerx - glyph.get_width() // 2, button.centery - glyph.get_height() // 2))
 
-        # Add button + type list
+        # Add button, search box and the (alphabetical) list of matches
         add = layout["add"]
         draw_bevel(window, add, FLASH_COLOR if self.fx_add_open else ADD_BUTTON_COLOR)
         add_text = self.font.render("+ Add effect", True, TEXT_COLOR)
         window.blit(add_text, (add.centerx - add_text.get_width() // 2, add.centery - add_text.get_height() // 2))
+
+        search = layout.get("search")
+
+        if search is not None:
+            pygame.draw.rect(window, INPUT_BOX_EDITING, search, border_radius=4)
+            pygame.draw.rect(window, BRASS, search, 1, border_radius=4)
+
+            if self.fx_search:
+                typed = self.font.render(self.fx_search, True, BRASS_LIGHT)
+            else:
+                typed = self.font.render("Search effects...", True, MUTED_TEXT)
+
+            window.blit(typed, (search.x + 8, search.centery - typed.get_height() // 2))
+
+            if (pygame.time.get_ticks() // 500) % 2 == 0:
+                caret_x = search.x + 8 + (self.font.size(self.fx_search)[0] if self.fx_search else 0)
+                pygame.draw.line(window, TEXT_COLOR, (caret_x, search.y + 5), (caret_x, search.bottom - 5), 2)
+
+            if not layout["add_rows"]:
+                none = self.font_small.render("No matching effects", True, MUTED_TEXT)
+                window.blit(none, (search.x + 4, search.bottom + 6))
 
         for name, rect in layout["add_rows"]:
             pygame.draw.rect(window, DROPDOWN_HOVER if rect.collidepoint(mouse) else DROPDOWN_BG, rect, border_radius=3)
@@ -424,13 +474,16 @@ class SidePanelMixin:
         if self.fx_add_open:
             for name, rect in layout["add_rows"]:
                 if rect.collidepoint(pos):
-                    add_effect(track, create_effect(name))
-                    self.fx_selected = len(track.effects) - 1
-                    self.fx_add_open = False
+                    self._add_effect_named(name)
                     return True
 
+            search = layout.get("search")
+
+            if search is not None and search.collidepoint(pos):
+                return True
+
         if layout["add"].collidepoint(pos):
-            self.fx_add_open = not self.fx_add_open
+            self._set_add_open(not self.fx_add_open)
             return True
 
         for index, row in enumerate(layout["rows"]):
@@ -461,7 +514,7 @@ class SidePanelMixin:
 
             if row["rect"].collidepoint(pos):
                 self.fx_selected = index
-                self.fx_add_open = False
+                self._set_add_open(False)
                 return True
 
         selected = self._fx_selected_index()
@@ -473,7 +526,7 @@ class SidePanelMixin:
                     self._update_param_from_mouse(pos)
                     return True
 
-        self.fx_add_open = False
+        self._set_add_open(False)
         return True
 
     # ------------------------------------------------------------------
@@ -517,6 +570,28 @@ class SidePanelMixin:
             return
 
         super().handle_mouse_motion((pos[0] - self.fx_offset(), pos[1]))
+
+    def handle_keydown(self, event):
+        # While the "add effect" list is open, typing goes to its search box:
+        # Enter adds the first match, Esc closes the list.
+        if self.fx_panel_open and self.fx_add_open and not self.popup_open():
+            key = event.key
+
+            if key == pygame.K_ESCAPE:
+                self._set_add_open(False)
+            elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                matches = self._fx_matches()
+
+                if matches:
+                    self._add_effect_named(matches[0])
+            elif key == pygame.K_BACKSPACE:
+                self.fx_search = self.fx_search[:-1]
+            elif event.unicode and event.unicode.isprintable() and len(self.fx_search) < 24:
+                self.fx_search += event.unicode
+
+            return
+
+        super().handle_keydown(event)
 
     def handle_wheel(self, event):
         # The panel doesn't scroll yet; just don't let the wheel leak through.

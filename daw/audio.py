@@ -58,10 +58,8 @@ def start_audio(app):
                 fx.meter_in = max(peak_in, getattr(fx, "meter_in", 0.0) * 0.998)
                 fx.meter_out = max(peak_out, getattr(fx, "meter_out", 0.0) * 0.998)
 
-            if getattr(track, "is_drum_track", False):
-                mix += raw
-            else:
-                mix += track.eq.process(raw)
+            # Every track (drums included) goes through its bass/mid/treble EQ.
+            mix += track.eq.process(raw)
 
         # Metronome click (see metronome.py)
         clicker = getattr(app, "_clicker", None)

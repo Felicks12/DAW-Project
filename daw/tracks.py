@@ -100,6 +100,10 @@ class DrumTrack:
             sample_root=sample_root
         )
 
+        # The track settings popup (bass / mid / treble) works on every track,
+        # drums included, so the drum track needs an EQ too.
+        self.eq = ThreeBandEQ()
+
         # Ordered effect chain (see effects.py). Replace, don't mutate.
         self.effects = []
 
@@ -110,7 +114,4 @@ class DrumTrack:
 
     def sample_label(self, part):
         """Short description of where a part's sound comes from."""
-        source = self.engine.sample_sources.get(part, "")
-        if source == "generated" or not source:
-            return "generated"
-        return source.rsplit(".", 1)[0]
+        return "generated"
