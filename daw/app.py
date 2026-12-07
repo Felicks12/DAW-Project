@@ -16,6 +16,7 @@ import pygame
 from .audio import start_audio
 from .config import *
 from .cursors import CursorMixin
+from .custom_sfx import CustomSfxMixin
 from .drawing import DrawingMixin
 from .drum_panel import DrumPanelMixin
 from .dropdowns import DropdownsMixin
@@ -27,12 +28,14 @@ from .metronome import MetronomeMixin
 from .mouse_down import MouseDownMixin
 from .mouse_motion import MouseMotionMixin
 from .note_editing import NoteEditingMixin
+from .note_shortcuts import NoteShortcutsMixin
 from .overlays import OverlayMixin
 from .paths import resource_path
 from .playback import PlaybackMixin
 from .playhead_options import PlayheadOptionsMixin
 from .preview import PreviewMixin
 from .project_io import ProjectIOMixin
+from .rhythm import RhythmMixin
 from .settings_menu import SettingsMixin
 from .side_panel import SidePanelMixin
 from .tap_tempo import TapTempoMixin
@@ -53,7 +56,9 @@ class PianoRollApp(
     MetronomeMixin,
     TapTempoMixin,
     PlayheadOptionsMixin,
+    RhythmMixin,         # must come before FreeNotesMixin (it overrides its snap)
     FreeNotesMixin,
+    NoteShortcutsMixin,
     MeasureButtonsMixin,
     TimeSignatureMixin,
     CursorMixin,     # decides the cursor shape; OverlayMixin's version is not reached
@@ -72,6 +77,7 @@ class PianoRollApp(
     TrackMenuMixin,
     TrackNamingMixin,
     ProjectIOMixin,
+    CustomSfxMixin,
     # base input / drawing
     EventsMixin,
     MouseDownMixin,

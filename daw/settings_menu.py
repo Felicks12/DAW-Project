@@ -17,7 +17,13 @@ SETTINGS_ROWS = [
     ("lock_notes", "Lock Notes to Grid", "Snap notes to the grid. Off = free placement"),
     ("lock_playhead", "Lock Playhead to Grid", "Clicking the ruler snaps to the grid"),
     ("follow_playhead", "Follow Playhead", "Scroll along with the playhead"),
+    ("custom_sfx", "Custom SFX", "Load a sound file as a new track"),
 ]
+
+# Rows that are buttons, not on/off switches: key -> method that runs on click.
+ACTION_ROWS = {
+    "custom_sfx": "load_custom_sfx",
+}
 
 ROW_H = 44
 
@@ -126,7 +132,15 @@ class SettingsMixin:
             note = self.font_small.render(description, True, MUTED_TEXT)
             self.screen.blit(note, (row.x + 10, row.y + 5 + name.get_height() + 3))
 
-            # Brass toggle: a recessed slot with a sliding knob.
+            # Action rows get a button; the others a brass toggle (a recessed
+            # slot with a sliding knob).
+            if key in ACTION_ROWS:
+                button = pygame.Rect(row.right - 88, row.centery - 11, 76, 22)
+                draw_bevel(self.screen, button, FLASH_COLOR if button.collidepoint(mouse) else BTN_COLOR, radius=3)
+                caption = self.font_small.render("Browse...", True, TEXT_COLOR)
+                self.screen.blit(caption, (button.centerx - caption.get_width() // 2, button.centery - caption.get_height() // 2))
+                continue
+
             enabled = self.settings[key]
             switch = pygame.Rect(row.right - 50, row.centery - 9, 38, 18)
             pygame.draw.rect(self.screen, INPUT_BOX_COLOR, switch, border_radius=9)
@@ -172,8 +186,12 @@ class SettingsMixin:
 
         for index, (key, _, _) in enumerate(SETTINGS_ROWS):
             if self._settings_row_rect_at(index).collidepoint(pos):
-                self.settings[key] = not self.settings[key]
-                save_settings(self.settings)
+                if key in ACTION_ROWS:
+                    getattr(self, ACTION_ROWS[key])()
+                else:
+                    self.settings[key] = not self.settings[key]
+                    save_settings(self.settings)
+
                 return
 
     def handle_keydown(self, event):

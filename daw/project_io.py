@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import filedialog
 
 from .config import *
+from .custom_sfx import make_sfx_track
 from .effects import effect_from_dict
 from .tracks import Track, DrumTrack
 
@@ -67,6 +68,10 @@ class ProjectIOMixin:
                 },
             }
 
+            # Custom SFX tracks remember which sound file they play.
+            if getattr(track, "sfx_path", None):
+                track_data["sfx_path"] = track.sfx_path
+
             if getattr(track, "is_drum_track", False):
                 track_data["drum_parts"] = {
                     part_name: [list(note) for note in sorted(notes)]
@@ -119,14 +124,26 @@ class ProjectIOMixin:
                             if len(n) == 3
                         }
                 else:
-                    track = Track(
-                        name=td.get("name"),
-                        waveform=td.get("waveform", "saw"),
-                        instrument=td.get("instrument", "Piano"),
-                        sound=td.get("sound", "Grand Piano"),
-                        track_id=td.get("id"),
-                        track_type="custom" if track_type == "custom" else "instrument",
-                    )
+                    track = None
+                    sfx_path = td.get("sfx_path")
+
+                    # A Custom SFX track: reload its sound file if it still exists.
+                    if sfx_path and os.path.exists(sfx_path):
+                        try:
+                            track = make_sfx_track(sfx_path, td.get("name"))
+                        except Exception:
+                            track = None
+
+                    if track is None:
+                        track = Track(
+                            name=td.get("name"),
+                            waveform=td.get("waveform", "saw"),
+                            instrument=td.get("instrument", "Piano"),
+                            sound=td.get("sound", "Grand Piano"),
+                            track_id=td.get("id"),
+                            track_type="custom" if track_type == "custom" else "instrument",
+                        )
+
                     track.notes = {
                         _note(n)
                         for n in td.get("notes", [])
