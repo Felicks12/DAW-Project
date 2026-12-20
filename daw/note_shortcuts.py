@@ -1,5 +1,8 @@
 """Keyboard shortcuts for editing the selected notes.
 
+The key for each action is set in Settings > Keybinds (see keybinds_menu.py).
+Defaults:
+
   Alt+A              arpeggiate the selected chord(s), lowest note first
   Alt+Shift+A        arpeggiate, highest note first
   Ctrl+Q             quantize the selection to the grid
@@ -8,19 +11,23 @@
   Up / Down          move the selection a semitone  (Shift = an octave)
   Alt+Left / Right   nudge the selection by one grid step
 
-Up / Down keep scrolling the piano roll when nothing is selected. A change
-that wouldn't fit (off the keyboard, past the end, or onto another note) is
-refused and reported, and every change can be undone with Ctrl+Z.
+The arrow-key actions only apply while notes are selected; with nothing
+selected the arrows keep scrolling the piano roll. A change that wouldn't fit
+(off the keyboard, past the end, or onto another note) is refused and
+reported, and every change can be undone with Ctrl+Z.
 
 The grid used by quantize / arpeggio is the selected rhythm (see rhythm.py)
 or, with Auto, a 16th note.
 """
 
-import pygame
-
 from .config import *
 
 TOLERANCE = 1e-9
+
+NEEDS_SELECTION = {
+    "transpose_up", "transpose_down", "octave_up", "octave_down",
+    "nudge_left", "nudge_right",
+}
 
 
 class NoteShortcutsMixin:
@@ -40,43 +47,41 @@ class NoteShortcutsMixin:
         super().handle_keydown(event)
 
     def _note_shortcut(self, event):
-        key = event.key
-        mods = pygame.key.get_mods()
-        ctrl = bool(mods & pygame.KMOD_CTRL)
-        alt = bool(mods & pygame.KMOD_ALT)
-        shift = bool(mods & pygame.KMOD_SHIFT)
-        has_selection = bool(self.selected_notes)
+        action = self.action_for(event)
 
-        if ctrl and not alt and key == pygame.K_a:
+        if action is None:
+            return False
+
+        # Arrow-key shortcuts leave the key alone when nothing is selected.
+        if action in NEEDS_SELECTION and not self.selected_notes:
+            return False
+
+        if action == "select_all":
             self.selected_notes = set(self.get_current_notes())
-            return True
-
-        if ctrl and not alt and key == pygame.K_d:
-            if has_selection:
+        elif action == "duplicate":
+            if self.selected_notes:
                 self.copy_selected_notes()
                 self.paste_notes()
-
-            return True
-
-        if ctrl and not alt and key == pygame.K_q:
+        elif action == "quantize":
             self._quantize_selection()
-            return True
+        elif action == "arpeggiate_up":
+            self._arpeggiate_selection(descending=False)
+        elif action == "arpeggiate_down":
+            self._arpeggiate_selection(descending=True)
+        elif action == "transpose_up":
+            self._transpose_selection(1)
+        elif action == "transpose_down":
+            self._transpose_selection(-1)
+        elif action == "octave_up":
+            self._transpose_selection(12)
+        elif action == "octave_down":
+            self._transpose_selection(-12)
+        elif action == "nudge_left":
+            self._nudge_selection(-self.current_snap_steps())
+        elif action == "nudge_right":
+            self._nudge_selection(self.current_snap_steps())
 
-        if alt and not ctrl and key == pygame.K_a:
-            self._arpeggiate_selection(descending=shift)
-            return True
-
-        if has_selection and not ctrl and not alt and key in (pygame.K_UP, pygame.K_DOWN):
-            amount = 12 if shift else 1
-            self._transpose_selection(amount if key == pygame.K_UP else -amount)
-            return True
-
-        if has_selection and alt and not ctrl and key in (pygame.K_LEFT, pygame.K_RIGHT):
-            step = self.current_snap_steps()
-            self._nudge_selection(step if key == pygame.K_RIGHT else -step)
-            return True
-
-        return False
+        return True
 
     # ------------------------------------------------------------------
     # Replacing the selection

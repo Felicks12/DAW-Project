@@ -18,11 +18,15 @@ SETTINGS_ROWS = [
     ("lock_playhead", "Lock Playhead to Grid", "Clicking the ruler snaps to the grid"),
     ("follow_playhead", "Follow Playhead", "Scroll along with the playhead"),
     ("custom_sfx", "Custom SFX", "Load a sound file as a new track"),
+    ("import_midi", "Import MIDI", "Add the tracks of a .mid file"),
+    ("keybinds", "Keybinds", "View and change the shortcuts"),
 ]
 
-# Rows that are buttons, not on/off switches: key -> method that runs on click.
+# Rows that are buttons, not on/off switches: key -> (method to run, button text).
 ACTION_ROWS = {
-    "custom_sfx": "load_custom_sfx",
+    "custom_sfx": ("load_custom_sfx", "Browse..."),
+    "import_midi": ("import_midi", "Browse..."),
+    "keybinds": ("open_keybinds", "Edit..."),
 }
 
 ROW_H = 44
@@ -137,7 +141,7 @@ class SettingsMixin:
             if key in ACTION_ROWS:
                 button = pygame.Rect(row.right - 88, row.centery - 11, 76, 22)
                 draw_bevel(self.screen, button, FLASH_COLOR if button.collidepoint(mouse) else BTN_COLOR, radius=3)
-                caption = self.font_small.render("Browse...", True, TEXT_COLOR)
+                caption = self.font_small.render(ACTION_ROWS[key][1], True, TEXT_COLOR)
                 self.screen.blit(caption, (button.centerx - caption.get_width() // 2, button.centery - caption.get_height() // 2))
                 continue
 
@@ -187,7 +191,7 @@ class SettingsMixin:
         for index, (key, _, _) in enumerate(SETTINGS_ROWS):
             if self._settings_row_rect_at(index).collidepoint(pos):
                 if key in ACTION_ROWS:
-                    getattr(self, ACTION_ROWS[key])()
+                    getattr(self, ACTION_ROWS[key][0])()
                 else:
                     self.settings[key] = not self.settings[key]
                     save_settings(self.settings)

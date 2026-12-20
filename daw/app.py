@@ -23,8 +23,10 @@ from .dropdowns import DropdownsMixin
 from .events import EventsMixin
 from .free_notes import FreeNotesMixin
 from .history import HistoryMixin
+from .keybinds_menu import KeybindsMixin
 from .measure_buttons import MeasureButtonsMixin
 from .metronome import MetronomeMixin
+from .midi_import_menu import MidiImportMixin
 from .mouse_down import MouseDownMixin
 from .mouse_motion import MouseMotionMixin
 from .note_editing import NoteEditingMixin
@@ -53,6 +55,7 @@ class PianoRollApp(
     # handler wrappers (outermost first)
     SidePanelMixin,  # must be first: translates mouse coordinates
     SettingsMixin,
+    KeybindsMixin,       # right after SettingsMixin (opened from its popup)
     MetronomeMixin,
     TapTempoMixin,
     PlayheadOptionsMixin,
@@ -78,6 +81,7 @@ class PianoRollApp(
     TrackNamingMixin,
     ProjectIOMixin,
     CustomSfxMixin,
+    MidiImportMixin,
     # base input / drawing
     EventsMixin,
     MouseDownMixin,
